@@ -49,10 +49,9 @@
             if (enum? op)
               do
                 when
-                  and config/dev? $ not=
-                      first op
-                      , .unwrap-or :unknown
-                    , :states
+                  and config/dev? $ match op
+                    (:states _ _) false
+                    _ true
                   js/console.log |Dispatch op
                 match op
                   (:states cursor s)
@@ -116,11 +115,13 @@
               raise |Expected-a-server-message-enum
             , &unit
           :examples $ []
-          :schema $ quote $ Fn Input (-> Unit) (:generics Input) (:features :js-ffi :state)
+          :schema $ quote $ Fn Input (-> Unit) (:generics Input) (:features :js-ffi :state) (:open :decode)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if
-              or (non-nil? client-errors) (non-nil? server-errors)
+              or
+                .some? $ nil->option client-errors
+                .some? $ nil->option server-errors
               hud! |error $ str client-errors &newline server-errors
               do (hud! |inactive nil) (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
                 add-watch! *store :changes $ fn (store prev) (render-app!)
@@ -629,13 +630,7 @@
                       :features :js-ffi
                     let
                         new-state $ assoc state :show-menu? false
-                      match
-                        if (enum? item)
-                          match item
-                            (:item value _)
-                              if (tag? value) (decode-map-as value Tag) :unselected
-                            _ :close
-                          , :close
+                      match (menu-selection item)
                         :finish $ do
                           d! $ :: :task/move-task $ {}
                             :id $ :id task
@@ -703,6 +698,24 @@
             js-cast (new js/RegExp pattern) 'app.comp.home/RegExpHost
           :examples $ []
           :schema $ quote $ Fn String (-> RegExpHost) (:features :js-ffi)
+        'menu-selection $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn menu-selection (item)
+            if (enum? item)
+              match item
+                (:item value _)
+                  match (try-decode-map-as value Tag)
+                    (:ok tag) tag
+                    (:err _) :unselected
+                _ :close
+              , :close
+          :examples $ []
+          :schema $ quote $ Fn Input (-> Tag) (:generics Input) (:open :decode)
+          :tests $ [] $ %{} 'TestEntry (:name |modal-menu-payload)
+            :code $ quote $ do
+              assert= :finish $ menu-selection $ :: :item :finish nil
+              assert= :unselected $ menu-selection $ :: :item |not-a-tag nil
+              assert= :close $ menu-selection $ :: :close
+            :tags $ #{} :unit
         'url-pattern $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def url-pattern (make-regexp |https?://\S+)
           :examples $ []
@@ -832,7 +845,7 @@
             let
                 update-plugin $ use-prompt (>> states :update)
                   {} (:text "|Update task:")
-                    :initial $ or (:text task) |
+                    :initial $ :text task
               div
                 {} (:class-name css/row)
                   :style $ {} (:margin "|8px 0") (:align-items :center) (:max-width 480) (:width |100%)
@@ -1370,7 +1383,9 @@
                   Map Tag Dynamic
                 user-fields $ match (get fields :user)
                   (:some value)
-                    if (nil? value) ({})
+                    if
+                      .none? $ nil->option value
+                      {}
                       decode-map-as value $ Map Tag Dynamic
                   (:none) ({})
                 messages $ match (get session :messages)
@@ -1428,7 +1443,7 @@
                 if (struct? raw) (&struct:to-map raw) raw
                 , 'app.schema/Credentials
           :examples $ []
-          :schema $ quote $ Fn Input (-> Credentials) (:generics Input)
+          :schema $ quote $ Fn Input (-> Credentials) (:generics Input) (:open :decode)
         'decode-database $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-database (raw)
             let
@@ -1496,7 +1511,7 @@
                       .unwrap $ get fields :time
                       , 'Number
           :examples $ []
-          :schema $ quote $ Fn Input (-> EditTask) (:generics Input)
+          :schema $ quote $ Fn Input (-> EditTask) (:generics Input) (:open :decode)
         'decode-move-task $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-move-task (raw)
             let
@@ -1511,7 +1526,7 @@
                   decode-task-group $ .unwrap $ get fields :from
                   , :to $ decode-task-group $ .unwrap (get fields :to)
           :examples $ []
-          :schema $ quote $ Fn Input (-> MoveTask) (:generics Input)
+          :schema $ quote $ Fn Input (-> MoveTask) (:generics Input) (:open :decode)
         'decode-nullable-field $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-nullable-field (fields field decoder)
             match (get fields field)
@@ -1526,7 +1541,9 @@
           :code $ quote $ defn decode-optional-field (fields field decoder)
             match (get fields field)
               (:some value)
-                if (nil? value) None $ Some $ decoder value
+                if
+                  .none? $ nil->option value
+                  , None $ Some $ decoder value
               (:none) None
           :examples $ []
           :schema $ quote $ Fn (Map Tag Field) Tag
@@ -1586,6 +1603,7 @@
           :schema $ quote $ Fn Input
             -> $ Option ServerInput
             :generics Input
+            :open :decode
         'decode-session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-session (raw)
             let
@@ -1636,7 +1654,9 @@
                     , :mode
                       match (get fields :mode)
                         (:some value)
-                          if (nil? value) None $ Some $ decode-map-as value 'Tag
+                          if
+                            .none? $ nil->option value
+                            , None $ Some $ decode-map-as value 'Tag
                         (:none) None
                       , :extra $ -> fields (dissoc :id) (dissoc :text) (dissoc :time) (dissoc :mode)
           :examples $ []
@@ -1658,7 +1678,7 @@
                 :done-tasks $ TaskGroup :done
                 _ $ raise |Unknown-task-group
           :examples $ []
-          :schema $ quote $ Fn Input (-> TaskGroup) (:generics Input)
+          :schema $ quote $ Fn Input (-> TaskGroup) (:generics Input) (:open :decode)
         'decode-tasks $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-tasks (raw)
             filter-map-kv
@@ -1737,7 +1757,10 @@
                   .unwrap $ get fields :name
                   , Tag
                 data $ .unwrap-or (get fields :data) ({})
-                payload $ if (nil? data) ({}) data
+                payload $ if
+                  .none? $ nil->option data
+                  {}
+                  , data
               match name
                 :home $ ViewRouter :home $ decode-tasks payload
                 :pending $ ViewRouter :pending $ decode-tasks payload
@@ -1752,7 +1775,8 @@
               merge
                 {} $ :editing? false
                 decode-map-as
-                  or raw $ {}
+                  if (&= raw false) ({})
+                    .unwrap-or (nil->option raw) ({})
                   Map Tag Dynamic
               , 'app.schema/DoneTasksState
           :examples $ []
@@ -1763,7 +1787,8 @@
               merge
                 {} (:username |) (:password |)
                 decode-map-as
-                  or raw $ {}
+                  if (&= raw false) ({})
+                    .unwrap-or (nil->option raw) ({})
                   Map Tag Dynamic
               , 'app.schema/LoginState
           :examples $ []
@@ -1774,7 +1799,8 @@
               merge
                 {} (:show-menu? false) (:show-editor? false) (:task-draft text)
                 decode-map-as
-                  or raw $ {}
+                  if (&= raw false) ({})
+                    .unwrap-or (nil->option raw) ({})
                   Map Tag Dynamic
               , 'app.schema/TaskCardState
           :examples $ []
@@ -2242,68 +2268,83 @@
               (:reel/merge) db
           :examples $ []
           :schema $ quote $ Fn app.schema/Database app.schema/ServerOp Number String Number (-> app.schema/Database)
-          :tests $ [] $ %{} 'TestEntry (:name |account-task-lifecycle-and-real-reel-replay)
-            :code $ quote $ let
-                base $ app.schema/decode-database app.schema/database
-                initial $ cumulo-reel.core/ReelState :base base :db base :records ([]) :merged? false
-                step $ fn (reel op id time)
-                  hint-fn $ Fn (cumulo-reel.core/ReelState app.schema/Database) WireOp String Number (:generics WireOp)
-                    -> $ cumulo-reel.core/ReelState app.schema/Database
-                  cumulo-reel.core/reel-reducer reel updater
-                    match
-                      .unwrap $ app.schema/decode-server-input op
-                      (app.schema/ServerOp action) action
-                      _ $ raise "|Expected a recordable operation"
-                    , 1 id time true
-                connected $ step initial (:: :session/connect) |connect 0
-                signed-up $ step connected
-                  :: :user/sign-up $ [] "|用户🐈" |synthetic-password
-                  , |u1 1
-                created $ step signed-up (:: :task/create "|原始任务🐈") |t1 2
-                touched $ step created (:: :task/touch-working |t1) |touch 3
-                edited $ step touched
-                  :: :task/update-text $ {} (:id |t1) (:group :working-tasks) (:text "|已编辑🐈") (:time 4)
-                  , |edit 99
-                pending $ step edited
-                  :: :task/move-task $ {} (:id |t1) (:from :working-tasks) (:to :pending-tasks)
-                  , |move1 5
-                done $ step pending
-                  :: :task/move-task $ {} (:id |t1) (:from :pending-tasks) (:to :done-tasks)
-                  , |move2 6
-                cleared $ step done (:: :task/clear-done nil) |clear 7
-                replay $ fn (db op sid id time)
-                  hint-fn $ Fn app.schema/Database Dynamic Dynamic Dynamic Dynamic $ -> app.schema/Database
-                  updater db (decode-map-as op app.schema/ServerOp) (decode-map-as sid 'Number) (decode-map-as id 'String) (decode-map-as time 'Number)
-                refreshed $ cumulo-reel.core/refresh-reel cleared base replay
-                user-at $ fn (reel)
-                  hint-fn $ Fn (cumulo-reel.core/ReelState app.schema/Database) (-> app.schema/User)
-                  .unwrap $ get
-                    :users $ :db reel
-                    , |u1
-                task-at $ .unwrap $ get
-                  :done-tasks $ user-at done
-                  , |t1
-              assert= 8 $ .len $ :records cleared
-              assert= "|已编辑🐈" $ :text task-at
-              assert= 6 $ :time task-at
-              assert= (Some :working) (:mode task-at)
-              assert= 4 $ :time $ .unwrap
-                get
-                  :working-tasks $ user-at edited
-                  , |t1
-              assert= 0 $ .len $ :working-tasks (user-at pending)
-              assert= 1 $ .len $ :pending-tasks (user-at pending)
-              assert= 0 $ .len $ :done-tasks (user-at cleared)
-              assert=
-                app.schema/database-to-wire $ :db cleared
-                app.schema/database-to-wire $ :db refreshed
-              assert= (Some |u1)
-                :user-id $ app.updater.session/get-session (:db refreshed) 1
-              assert=
-                Some $ app.schema/ServerEffect :ping
-                app.schema/decode-server-input $ :: :effect/ping
-              assert= None $ app.schema/decode-server-input $ :: :unrecognized
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |account-task-lifecycle-and-real-reel-replay)
+              :code $ quote $ let
+                  base $ app.schema/decode-database app.schema/database
+                  initial $ cumulo-reel.core/ReelState :base base :db base :records ([]) :merged? false
+                  step $ fn (reel op id time)
+                    hint-fn $ Fn (cumulo-reel.core/ReelState app.schema/Database) WireOp String Number (:generics WireOp)
+                      -> $ cumulo-reel.core/ReelState app.schema/Database
+                    cumulo-reel.core/reel-reducer reel updater
+                      match
+                        .unwrap $ app.schema/decode-server-input op
+                        (app.schema/ServerOp action) action
+                        _ $ raise "|Expected a recordable operation"
+                      , 1 id time true
+                  connected $ step initial (:: :session/connect) |connect 0
+                  signed-up $ step connected
+                    :: :user/sign-up $ [] "|用户🐈" |synthetic-password
+                    , |u1 1
+                  created $ step signed-up (:: :task/create "|原始任务🐈") |t1 2
+                  touched $ step created (:: :task/touch-working |t1) |touch 3
+                  edited $ step touched
+                    :: :task/update-text $ {} (:id |t1) (:group :working-tasks) (:text "|已编辑🐈") (:time 4)
+                    , |edit 99
+                  pending $ step edited
+                    :: :task/move-task $ {} (:id |t1) (:from :working-tasks) (:to :pending-tasks)
+                    , |move1 5
+                  done $ step pending
+                    :: :task/move-task $ {} (:id |t1) (:from :pending-tasks) (:to :done-tasks)
+                    , |move2 6
+                  cleared $ step done (:: :task/clear-done nil) |clear 7
+                  replay $ fn (db op sid id time)
+                    hint-fn $ Fn app.schema/Database Dynamic Dynamic Dynamic Dynamic $ -> app.schema/Database
+                    updater db (decode-map-as op app.schema/ServerOp) (decode-map-as sid 'Number) (decode-map-as id 'String) (decode-map-as time 'Number)
+                  refreshed $ cumulo-reel.core/refresh-reel cleared base replay
+                  user-at $ fn (reel)
+                    hint-fn $ Fn (cumulo-reel.core/ReelState app.schema/Database) (-> app.schema/User)
+                    .unwrap $ get
+                      :users $ :db reel
+                      , |u1
+                  task-at $ .unwrap $ get
+                    :done-tasks $ user-at done
+                    , |t1
+                assert= 8 $ .len $ :records cleared
+                assert= "|已编辑🐈" $ :text task-at
+                assert= 6 $ :time task-at
+                assert= (Some :working) (:mode task-at)
+                assert= 4 $ :time $ .unwrap
+                  get
+                    :working-tasks $ user-at edited
+                    , |t1
+                assert= 0 $ .len $ :working-tasks (user-at pending)
+                assert= 1 $ .len $ :pending-tasks (user-at pending)
+                assert= 0 $ .len $ :done-tasks (user-at cleared)
+                assert=
+                  app.schema/database-to-wire $ :db cleared
+                  app.schema/database-to-wire $ :db refreshed
+                assert= (Some |u1)
+                  :user-id $ app.updater.session/get-session (:db refreshed) 1
+                assert=
+                  Some $ app.schema/ServerEffect :ping
+                  app.schema/decode-server-input $ :: :effect/ping
+                assert= None $ app.schema/decode-server-input $ :: :unrecognized
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |stale-edit-keeps-server-alive)
+              :code $ quote $ let
+                  base $ app.schema/decode-database app.schema/database
+                  connected $ updater base (app.schema/ServerOp :session/connect) 1 |connect 0
+                  registered $ updater connected
+                    app.schema/ServerOp :user/sign-up $ app.schema/Credentials :username |local :password |test
+                    , 1 |u1 1
+                  stale $ updater registered
+                    app.schema/ServerOp :task/update-text $ app.schema/EditTask :id |missing :group (app.schema/TaskGroup :working) :text |late :time 2
+                    , 1 |edit 2
+                  session $ app.updater.session/get-session stale 1
+                assert= true $ contains? (:messages session) |edit
+                assert= (:users registered) (:users stale)
+              :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater
           :require (app.updater.session :as session) (app.updater.user :as user) (app.updater.router :as router) (app.updater.task :as task)
@@ -2468,12 +2509,16 @@
             let
                 user $ get-user db sid
                 tasks $ group-tasks user $ :group edit
-                task $ .unwrap $ get tasks (:id edit)
-                changed $ struct-with task
-                  :text $ :text edit
-                  :time $ :time edit
-              put-user db sid $ with-tasks user (:group edit)
-                assoc tasks (:id edit) changed
+              match
+                get tasks $ :id edit
+                (:some task)
+                  let
+                      changed $ struct-with task
+                        :text $ :text edit
+                        :time $ :time edit
+                    put-user db sid $ with-tasks user (:group edit)
+                      assoc tasks (:id edit) changed
+                (:none) (app.updater.session/add-message db sid op-id "|No such task")
           :examples $ []
           :schema $ quote $ Fn schema/Database schema/EditTask Number String Number (-> schema/Database)
         'with-tasks $ %{} 'CodeEntry (:doc |)
