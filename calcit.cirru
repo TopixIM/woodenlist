@@ -380,7 +380,7 @@
                             d! $ :: :router/change $ {} (:name :done) (:data year-month)
                             , &unit
                         <> year-month
-                =< 8 nil
+                space-x 8
                 div
                   {}
                     :class-name $ str-spaced css/flex css/column
@@ -389,7 +389,7 @@
                     <>
                       str "|Done Tasks(" (.len tasks) "|)"
                       {} (:font-size 24) (:font-family ui/font-fancy) (:font-weight 100)
-                    =< 16 nil
+                    space-x 16
                     if (:editing? state)
                       a $ {} (:class-name css/link) (:inner-text |Done)
                         :on-click $ fn (e d!)
@@ -442,7 +442,7 @@
                       {} (:class-name css/button)
                         :on-click $ fn (e d!) (d! :task/clear-done nil)
                       <> |Clear
-                =< nil 240
+                space-y 240
           :examples $ []
           :schema $ quote $ Fn respo.schema/States app.schema/DoneTasksView (-> respo.schema/Component) (:features :io :js-ffi :state)
         'css-done-content $ %{} 'CodeEntry (:doc |)
@@ -474,7 +474,7 @@
             respo.core :refer $ defcomp <> div span button list-> >> input a pre
             respo.css :refer $ defstyle
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.util.list :refer $ map-val
             feather.core :refer $ comp-i comp-icon
             respo-alerts.core :refer $ use-confirm
@@ -511,7 +511,7 @@
                   <>
                     str "|Working(" (.len task-positions) "|)"
                     {} (:font-size 24) (:font-family ui/font-fancy) (:font-weight 100)
-                  =< 16 nil
+                  space-x 16
                   comp-icon :plus
                     &{} :font-size 14 :color (hsl 0 0 50) :cursor :ponter
                     fn (e d!)
@@ -601,7 +601,7 @@
                   decode-map-as
                     merge ui/expand $ {} (:text-overflow :ellipsis) (:overflow :hidden) (:max-width |100%)
                     Map Tag respo.schema/CssValue
-                =< 32 nil
+                space-x 32
                 comp-modal-menu
                   {} (:title |Operations)
                     :style $ {} $ :line-height |24px
@@ -728,7 +728,7 @@
             respo-ui.css :as css
             respo.core :refer $ defcomp <> div span button input >> list->
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x
             respo.css :refer $ defstyle
             feather.core :refer $ comp-icon
             respo-alerts.core :refer $ use-confirm use-prompt comp-modal-menu
@@ -746,7 +746,7 @@
                 {} $ :class-name $ str-spaced css/flex css/center
                 div ({})
                   comp-md-block "|Woodenlist is an online Todolist built by [@jiyinyiyong](https://github.com/jiyinyiyong) based on [Cumulo](http://cumulo.org/) solution.\nFind out more on [GitHub](https://github.com/TopixIM/woodenlist).\n\nCaution! It's an toy app. Don't trust my database!" $ {} $ :css "|.md-p {margin: 20px 0; line-height: 1.6em;}"
-                =< nil 40
+                space-y 40
                 div ({})
                   div ({})
                     div ({})
@@ -759,7 +759,7 @@
                           d! $ :: :states cursor $ &struct:to-map
                             assoc state :username $ respo.core/event-value e
                           , &unit
-                    =< nil 8
+                    space-y 8
                     div ({})
                       input $ {} (:placeholder |Password) (:class-name css/input)
                         :value $ :password state
@@ -771,12 +771,12 @@
                             assoc state :password $ respo.core/event-value e
                           , &unit
                         :type |password
-                  =< nil 8
+                  space-y 8
                   div
                     {} $ :style $ {} (:text-align :right)
                     span $ {} (:inner-text "|Sign up") (:class-name css/link)
                       :on-click $ on-submit (:username state) (:password state) true
-                    =< 8 nil
+                    space-x 8
                     span $ {} (:inner-text "|Log in") (:class-name css/link)
                       :on-click $ on-submit (:username state) (:password state) false
           :examples $ []
@@ -805,7 +805,7 @@
         :code $ quote $ ns app.comp.login
           :require
             respo.core :refer $ defcomp <> div input button span
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.comp.inspect :refer $ comp-inspect
             respo-ui.css :as css
             respo.css :refer $ defstyle
@@ -871,7 +871,7 @@
                           :time $ unix-time-ms
                         , &unit
                       , &unit
-                =< 16 nil
+                space-x 16
                 div
                   {}
                     :style $ {} $ :cursor :pointer
@@ -906,7 +906,7 @@
             respo.core :refer $ defcomp <> div span >> button list-> input
             respo.css :refer $ defstyle
             respo.comp.inspect :refer $ comp-inspect
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x
             respo.util.list :refer $ map-val
             respo-alerts.core :refer $ use-prompt comp-modal-menu
             feather.core :refer $ comp-i
@@ -923,18 +923,18 @@
                 <> $ str "|Hello! " $ match display-name
                   (:some value) value
                   (:none) (str nil)
-              =< nil 16
+              space-y 16
               div
                 {} $ :class-name css/row
                 <> |Members:
-                =< 8 nil
+                space-x 8
                 list->
                   {} $ :class-name css/row
                   map-list-kv members $ fn (id username)
                     [] id $ div
                       {} $ :class-name css-member-label
                       <> username
-              =< nil 48
+              space-y 48
               div ({})
                 button
                   {} (:class-name css/button)
@@ -947,7 +947,7 @@
                         .-origin $ js-ffi.browser/location-host
                         , |?time= $ unix-time-ms
                   <> |Refresh
-                =< 8 nil
+                space-x 8
                 button
                   {} (:class-name css/button)
                     :style $ {} (:color :red) (:border-color :red)
@@ -988,7 +988,7 @@
             respo-ui.css :as css
             respo-ui.core :as ui
             respo.core :refer $ defcomp list-> <> span button div a
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.style :as style
     'app.comp.sidebar $ %{} 'FileEntry
       :defs $ {}
