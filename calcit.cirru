@@ -303,6 +303,7 @@
         'comp-done-task $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-done-task (states task editing?)
             let
+                states $ decode-map-as states $ Map Dynamic Dynamic
                 remove-plugin $ use-confirm (>> states :remove)
                   {}
                     :style $ {} (:cursor :pointer) (:margin-right 16)
@@ -344,10 +345,11 @@
                   , None
                 .render remove-plugin
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/Task Bool (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn T app.schema/Task Bool (-> respo.schema/Component) (:generics T) (:features :io :state)
         'comp-done-tasks $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-done-tasks (states view)
             let
+                states $ decode-map-as states $ Map Dynamic Dynamic
                 cursor $ decode-map-as
                   .unwrap $ &map:get states :cursor
                   List app.schema/StateKey
@@ -444,7 +446,7 @@
                       <> |Clear
                 space-y 240
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/DoneTasksView (-> respo.schema/Component) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn T app.schema/DoneTasksView (-> respo.schema/Component) (:generics T) (:features :io :js-ffi :state)
         'css-done-content $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-done-content
             {} $ |$0 $ {}
@@ -501,6 +503,7 @@
         'comp-home $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-home (states tasks)
             let
+                states $ decode-map-as states $ Map Dynamic Dynamic
                 task-positions $ app.schema/working-task-positions tasks
                 create-plugin $ use-prompt (>> states :create)
                   {} (:text "|New task:") (:initial |)
@@ -555,10 +558,11 @@
                           , task $ :index position
                 .render create-plugin
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (Map String app.schema/Task) (-> respo.schema/Component) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn T (Map String app.schema/Task) (-> respo.schema/Component) (:generics T) (:features :io :js-ffi :state)
         'comp-task $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-task (states task idx)
             let
+                states $ decode-map-as states $ Map Dynamic Dynamic
                 cursor $ decode-map-as
                   .unwrap $ &map:get states :cursor
                   List app.schema/StateKey
@@ -671,7 +675,7 @@
                 .render remove-plugin
                 .render update-plugin
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/Task Number (-> respo.schema/Component) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn T app.schema/Task Number (-> respo.schema/Component) (:generics T) (:features :io :js-ffi :state)
         'css-item $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle css-item
             {} $ |$0 $ {} (:line-height |32px) (:margin "|8px 0px") (:position :absolute) (:width |100%) (:transition-duration |300ms) (:white-space :nowrap) (:line-height |32px) (:height |32px) (:max-width 480)
@@ -738,6 +742,7 @@
         'comp-login $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-login (states)
             let
+                states $ decode-map-as states $ Map Dynamic Dynamic
                 cursor $ decode-map-as
                   .unwrap $ &map:get states :cursor
                   List app.schema/StateKey
@@ -780,7 +785,7 @@
                     span $ {} (:inner-text "|Log in") (:class-name css/link)
                       :on-click $ on-submit (:username state) (:password state) false
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (-> respo.schema/Component) (:features :state)
+          :schema $ quote $ Fn T (-> respo.schema/Component) (:generics T) (:features :state)
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
@@ -819,6 +824,7 @@
         'comp-pending $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-pending (states tasks)
             let
+                states $ decode-map-as states $ Map Dynamic Dynamic
                 task-keys $ ->
                   map-list-kv tasks $ fn (key task) key
                   .sort-by $ fn (key)
@@ -839,10 +845,11 @@
                         >> states $ :id task
                         , task
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (Map String app.schema/Task) (-> respo.schema/Component) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn T (Map String app.schema/Task) (-> respo.schema/Component) (:generics T) (:features :io :js-ffi :state)
         'comp-task $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-task (states task)
             let
+                states $ decode-map-as states $ Map Dynamic Dynamic
                 update-plugin $ use-prompt (>> states :update)
                   {} (:text "|Update task:")
                     :initial $ :text task
@@ -896,7 +903,7 @@
                   comp-i :check 14 $ hsl 0 0 50
                 .render update-plugin
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States app.schema/Task (-> respo.schema/Component) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn T app.schema/Task (-> respo.schema/Component) (:generics T) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.pending
           :require
