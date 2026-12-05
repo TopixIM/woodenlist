@@ -10,9 +10,9 @@ Site http://wood.topix.im/
 
 https://github.com/Cumulo/calcium-workflow
 
-### Calcit 0.58.2
+### Calcit 0.60.1
 
-前后端使用配对的正式 Calcit 0.58.2，并使用 `calcit.std` 0.2.65 和 `calcit-wss` 0.2.51。重新安装依赖并构建后按原流程部署。消息关闭回调使用 Respo Message 已声明的 Map 参数，客户端连接使用按事件区分的类型化回调，原 WebSocket 和存档格式保持。
+前后端使用配对的正式 Calcit 0.60.1，并使用 `calcit.std` 0.2.65 和 `calcit-wss` 0.2.51。重新安装依赖并构建后按原流程部署。消息关闭回调使用 Respo Message 已声明的 Map 参数，客户端连接使用按事件区分的类型化回调，原 WebSocket 和存档格式保持。
 
 正式依赖图对齐 Cumulo Reel 0.3.17、WS-EDN 0.3.10 与 Recollect 0.3.18；前后端需配套更新。任务已移动或删除时，迟到的编辑会显示“No such task”，不会终止服务。
 
@@ -20,7 +20,7 @@ https://github.com/Cumulo/calcium-workflow
 
 ### 构建与部署
 
-当前版本精确配对正式 Calcit / `@calcit/procs` **0.58.2**、
+当前版本精确配对正式 Calcit / `@calcit/procs` **0.60.1**、
 Caps 0.1.2、Node.js 24、Yarn 4.18.0，保留原 browser/native 入口目标。所有模块改为精确正式版本，
 不使用 hash、浮动 main 或模块 alpha。没有消费者的 Lilac 已移除。
 **本地迁移门禁已通过，但未验收生产后端环境，不能仅凭本地或PR绿灯直接合并部署。**
