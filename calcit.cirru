@@ -72,7 +72,7 @@
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
-            if config/dev? $ load-console-formatter!
+            if config/dev? $ calcit.js/load-console-formatter!
             render-app!
             connect!
             add-watch! *store :changes $ fn (store prev) (render-app!)
@@ -699,7 +699,7 @@
           :schema $ quote RegExpHost
         'make-regexp $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn make-regexp (pattern)
-            js-cast (new js/RegExp pattern) 'app.comp.home/RegExpHost
+            js-cast (calcit.js/new js/RegExp pattern) 'app.comp.home/RegExpHost
           :examples $ []
           :schema $ quote $ Fn String (-> RegExpHost) (:features :js-ffi)
         'menu-selection $ %{} 'CodeEntry (:doc |)
