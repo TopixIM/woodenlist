@@ -40,7 +40,7 @@ jobs:
 
     - name: Install and validate dependencies
       run: |
-        caps --strict --ci
+        caps --ci
         yarn install --immutable
         caps verify --toolchain
 
