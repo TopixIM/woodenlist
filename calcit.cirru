@@ -10,7 +10,7 @@
     :server $ {} (:description |) (:init-fn 'app.server/main!) (:mode :native) (:reload-fn 'app.server/reload!) (:target :native)
       :feature-policy $ {}
       :modules $ [] |recollect/ |cumulo-util.calcit/ |cumulo-reel.calcit/ |calcit-wss/ |calcit.std/
-      :type-slots $ {}
+      :type-slots $ {} $ :dispatch-op 'app.schema/UiOp
   :files $ {}
     'app.client $ %{} 'FileEntry
       :defs $ {}
