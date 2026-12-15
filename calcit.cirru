@@ -36,6 +36,7 @@
                 opened $ fn (event) (simulate-login!) &unit
                 closed $ fn (event)
                   reset! *store $ app.schema/ConnectionState :offline
+                  render-app!
                   js/console.error "|Lost connection!"
                   , &unit
               ws-edn.client/ws-connect-typed!
@@ -54,7 +55,9 @@
               js/console.log |Dispatch op
             match op
               (:states cursor s)
-                reset! *states $ update-states @*states cursor s
+                do
+                  reset! *states $ update-states @*states cursor s
+                  render-app!
               (:effect/connect) (connect!)
               _ $ ws-send! $ schema/ui-op-to-wire op
             , &unit
@@ -66,8 +69,6 @@
             if config/dev? $ calcit.js/load-console-formatter!
             render-app!
             connect!
-            add-watch! *store :changes $ fn (store prev) (render-app!)
-            add-watch! *states :changes $ fn (states prev) (render-app!)
             on-page-touch $ fn ()
               match @*store
                 (app.schema/ConnectionState connection)
@@ -121,6 +122,7 @@
                                           let
                                               wire $ schema/twig-val->tag-map next-twig
                                             reset! *store $ app.schema/ClientSnapshot :wire next-twig :view $ app.schema/decode-client-view wire
+                                            render-app!
                             _ $ raise |Expected-a-server-message-enum
                           raise |Expected-a-server-message-enum
                       _ $ raise |Expected-a-server-message-enum
@@ -138,10 +140,7 @@
                   .some? $ nil->option client-errors
                   .some? $ nil->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
-                do (show-hud! |inactive nil) (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
-                  add-watch! *store :changes $ fn (store prev) (render-app!)
-                  add-watch! *states :changes $ fn (states prev) (render-app!)
-                  println "|Code updated."
+                do (show-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -2232,24 +2231,24 @@
         'ui-op-to-wire $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn ui-op-to-wire (op)
             match op
-              (:states cursor value) (:: :states cursor value)
-              (:effect/connect) (:: :effect/connect)
-              (:session/remove-message data) (:: :session/remove-message data)
-              (:router/change data) (:: :router/change data)
-              (:user/log-in data) (:: :user/log-in data)
-              (:user/sign-up data) (:: :user/sign-up data)
-              (:user/log-out) (:: :user/log-out)
-              (:task/create data) (:: :task/create data)
-              (:task/move-task data) (:: :task/move-task data)
-              (:task/update-text data) (:: :task/update-text data)
-              (:task/remove-working id) (:: :task/remove-working id)
-              (:task/remove-done id) (:: :task/remove-done id)
-              (:task/touch-working id) (:: :task/touch-working id)
-              (:task/clear-done) (:: :task/clear-done)
-              (:reel/reset) (:: :reel/reset)
-              (:reel/merge) (:: :reel/merge)
+              (:states cursor value) (UiOp :states cursor value)
+              (:effect/connect) (UiOp :effect/connect)
+              (:session/remove-message data) (UiOp :session/remove-message data)
+              (:router/change data) (UiOp :router/change data)
+              (:user/log-in data) (UiOp :user/log-in data)
+              (:user/sign-up data) (UiOp :user/sign-up data)
+              (:user/log-out) (UiOp :user/log-out)
+              (:task/create data) (UiOp :task/create data)
+              (:task/move-task data) (UiOp :task/move-task data)
+              (:task/update-text data) (UiOp :task/update-text data)
+              (:task/remove-working id) (UiOp :task/remove-working id)
+              (:task/remove-done id) (UiOp :task/remove-done id)
+              (:task/touch-working id) (UiOp :task/touch-working id)
+              (:task/clear-done) (UiOp :task/clear-done)
+              (:reel/reset) (UiOp :reel/reset)
+              (:reel/merge) (UiOp :reel/merge)
           :examples $ []
-          :schema $ quote $ Fn UiOp (-> AnyEnum) (:open :reflect)
+          :schema $ quote $ Fn UiOp (-> UiOp)
         'user-to-wire $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn user-to-wire (user)
             ->
