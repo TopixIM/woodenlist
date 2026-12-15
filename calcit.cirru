@@ -1345,22 +1345,22 @@
                 msg $ {} $ :id |message-1
                 route $ {} (:name :done) (:data |2026-11)
               assert=
-                format-cirru-edn $ :: :task/create |hello
+                format-cirru-edn $ [] :task/create |hello
                 format-cirru-edn $ ui-op-to-wire $ UiOp :task/create |hello
               assert=
-                format-cirru-edn $ :: :user/log-in creds
+                format-cirru-edn $ [] :user/log-in creds
                 format-cirru-edn $ ui-op-to-wire $ UiOp :user/log-in creds
               assert=
-                format-cirru-edn $ :: :task/move-task move
+                format-cirru-edn $ [] :task/move-task move
                 format-cirru-edn $ ui-op-to-wire $ UiOp :task/move-task move
               assert=
-                format-cirru-edn $ :: :task/update-text edit
+                format-cirru-edn $ [] :task/update-text edit
                 format-cirru-edn $ ui-op-to-wire $ UiOp :task/update-text edit
               assert=
-                format-cirru-edn $ :: :session/remove-message msg
+                format-cirru-edn $ [] :session/remove-message msg
                 format-cirru-edn $ ui-op-to-wire $ UiOp :session/remove-message msg
               assert=
-                format-cirru-edn $ :: :router/change route
+                format-cirru-edn $ [] :router/change route
                 format-cirru-edn $ ui-op-to-wire $ UiOp :router/change route
               assert=
                 Some $ ServerOp :task/create |hello
@@ -2230,25 +2230,46 @@
             -> $ Map Tag DataValue
         'ui-op-to-wire $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn ui-op-to-wire (op)
-            match op
-              (:states cursor value) (UiOp :states cursor value)
-              (:effect/connect) (UiOp :effect/connect)
-              (:session/remove-message data) (UiOp :session/remove-message data)
-              (:router/change data) (UiOp :router/change data)
-              (:user/log-in data) (UiOp :user/log-in data)
-              (:user/sign-up data) (UiOp :user/sign-up data)
-              (:user/log-out) (UiOp :user/log-out)
-              (:task/create data) (UiOp :task/create data)
-              (:task/move-task data) (UiOp :task/move-task data)
-              (:task/update-text data) (UiOp :task/update-text data)
-              (:task/remove-working id) (UiOp :task/remove-working id)
-              (:task/remove-done id) (UiOp :task/remove-done id)
-              (:task/touch-working id) (UiOp :task/touch-working id)
-              (:task/clear-done) (UiOp :task/clear-done)
-              (:reel/reset) (UiOp :reel/reset)
-              (:reel/merge) (UiOp :reel/merge)
+            let
+                empty-wire $ assert-type ([]) (List DataValue)
+              match op
+                (:states _ _) (raise |local-state-op-cannot-be-sent)
+                (:effect/connect) (conj empty-wire :effect/connect)
+                (:session/remove-message data)
+                  let
+                      payload $ match (get data :id)
+                        (:some v)
+                          match v
+                            (String id)
+                              {} $ :id id
+                            _ $ {}
+                        (:none) ({})
+                    -> empty-wire (conj :session/remove-message) (conj payload)
+                (:router/change data)
+                  -> empty-wire (conj :router/change) (conj data)
+                (:user/log-in data)
+                  -> empty-wire (conj :user/log-in) (conj data)
+                (:user/sign-up data)
+                  -> empty-wire (conj :user/sign-up) (conj data)
+                (:user/log-out) (conj empty-wire :user/log-out)
+                (:task/create data)
+                  -> empty-wire (conj :task/create) (conj data)
+                (:task/move-task data)
+                  -> empty-wire (conj :task/move-task) (conj data)
+                (:task/update-text data)
+                  -> empty-wire (conj :task/update-text) (conj data)
+                (:task/remove-working id)
+                  -> empty-wire (conj :task/remove-working) (conj id)
+                (:task/remove-done id)
+                  -> empty-wire (conj :task/remove-done) (conj id)
+                (:task/touch-working id)
+                  -> empty-wire (conj :task/touch-working) (conj id)
+                (:task/clear-done) (conj empty-wire :task/clear-done)
+                (:reel/reset) (conj empty-wire :reel/reset)
+                (:reel/merge) (conj empty-wire :reel/merge)
           :examples $ []
-          :schema $ quote $ Fn UiOp (-> UiOp)
+          :schema $ quote $ Fn UiOp
+            -> $ List DataValue
         'user-to-wire $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn user-to-wire (user)
             ->
