@@ -10,7 +10,7 @@
     :server $ {} (:description |) (:init-fn 'app.server/main!) (:mode :native) (:reload-fn 'app.server/reload!) (:target :native)
       :feature-policy $ {}
       :modules $ [] |recollect/ |cumulo-util.calcit/ |cumulo-reel.calcit/ |calcit-wss/ |calcit.std/
-      :type-slots $ {}
+      :type-slots $ {} $ :dispatch-op 'app.schema/UiOp
   :files $ {}
     'app.client $ %{} 'FileEntry
       :defs $ {}
@@ -36,6 +36,7 @@
                 opened $ fn (event) (simulate-login!) &unit
                 closed $ fn (event)
                   reset! *store $ app.schema/ConnectionState :offline
+                  render-app!
                   js/console.error "|Lost connection!"
                   , &unit
               ws-edn.client/ws-connect-typed!
@@ -54,7 +55,9 @@
               js/console.log |Dispatch op
             match op
               (:states cursor s)
-                reset! *states $ update-states @*states cursor s
+                do
+                  reset! *states $ update-states @*states cursor s
+                  render-app!
               (:effect/connect) (connect!)
               _ $ ws-send! $ schema/ui-op-to-wire op
             , &unit
@@ -66,8 +69,6 @@
             if config/dev? $ calcit.js/load-console-formatter!
             render-app!
             connect!
-            add-watch! *store :changes $ fn (store prev) (render-app!)
-            add-watch! *states :changes $ fn (states prev) (render-app!)
             on-page-touch $ fn ()
               match @*store
                 (app.schema/ConnectionState connection)
@@ -121,6 +122,7 @@
                                           let
                                               wire $ schema/twig-val->tag-map next-twig
                                             reset! *store $ app.schema/ClientSnapshot :wire next-twig :view $ app.schema/decode-client-view wire
+                                            render-app!
                             _ $ raise |Expected-a-server-message-enum
                           raise |Expected-a-server-message-enum
                       _ $ raise |Expected-a-server-message-enum
@@ -138,10 +140,7 @@
                   .some? $ nil->option client-errors
                   .some? $ nil->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
-                do (show-hud! |inactive nil) (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
-                  add-watch! *store :changes $ fn (store prev) (render-app!)
-                  add-watch! *states :changes $ fn (states prev) (render-app!)
-                  println "|Code updated."
+                do (show-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -1346,22 +1345,22 @@
                 msg $ {} $ :id |message-1
                 route $ {} (:name :done) (:data |2026-11)
               assert=
-                format-cirru-edn $ :: :task/create |hello
+                format-cirru-edn $ [] :task/create |hello
                 format-cirru-edn $ ui-op-to-wire $ UiOp :task/create |hello
               assert=
-                format-cirru-edn $ :: :user/log-in creds
+                format-cirru-edn $ [] :user/log-in creds
                 format-cirru-edn $ ui-op-to-wire $ UiOp :user/log-in creds
               assert=
-                format-cirru-edn $ :: :task/move-task move
+                format-cirru-edn $ [] :task/move-task move
                 format-cirru-edn $ ui-op-to-wire $ UiOp :task/move-task move
               assert=
-                format-cirru-edn $ :: :task/update-text edit
+                format-cirru-edn $ [] :task/update-text edit
                 format-cirru-edn $ ui-op-to-wire $ UiOp :task/update-text edit
               assert=
-                format-cirru-edn $ :: :session/remove-message msg
+                format-cirru-edn $ [] :session/remove-message msg
                 format-cirru-edn $ ui-op-to-wire $ UiOp :session/remove-message msg
               assert=
-                format-cirru-edn $ :: :router/change route
+                format-cirru-edn $ [] :router/change route
                 format-cirru-edn $ ui-op-to-wire $ UiOp :router/change route
               assert=
                 Some $ ServerOp :task/create |hello
@@ -2231,25 +2230,46 @@
             -> $ Map Tag DataValue
         'ui-op-to-wire $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn ui-op-to-wire (op)
-            match op
-              (:states cursor value) (:: :states cursor value)
-              (:effect/connect) (:: :effect/connect)
-              (:session/remove-message data) (:: :session/remove-message data)
-              (:router/change data) (:: :router/change data)
-              (:user/log-in data) (:: :user/log-in data)
-              (:user/sign-up data) (:: :user/sign-up data)
-              (:user/log-out) (:: :user/log-out)
-              (:task/create data) (:: :task/create data)
-              (:task/move-task data) (:: :task/move-task data)
-              (:task/update-text data) (:: :task/update-text data)
-              (:task/remove-working id) (:: :task/remove-working id)
-              (:task/remove-done id) (:: :task/remove-done id)
-              (:task/touch-working id) (:: :task/touch-working id)
-              (:task/clear-done) (:: :task/clear-done)
-              (:reel/reset) (:: :reel/reset)
-              (:reel/merge) (:: :reel/merge)
+            let
+                empty-wire $ assert-type ([]) (List DataValue)
+              match op
+                (:states _ _) (raise |local-state-op-cannot-be-sent)
+                (:effect/connect) (conj empty-wire :effect/connect)
+                (:session/remove-message data)
+                  let
+                      payload $ match (get data :id)
+                        (:some v)
+                          match v
+                            (String id)
+                              {} $ :id id
+                            _ $ {}
+                        (:none) ({})
+                    -> empty-wire (conj :session/remove-message) (conj payload)
+                (:router/change data)
+                  -> empty-wire (conj :router/change) (conj data)
+                (:user/log-in data)
+                  -> empty-wire (conj :user/log-in) (conj data)
+                (:user/sign-up data)
+                  -> empty-wire (conj :user/sign-up) (conj data)
+                (:user/log-out) (conj empty-wire :user/log-out)
+                (:task/create data)
+                  -> empty-wire (conj :task/create) (conj data)
+                (:task/move-task data)
+                  -> empty-wire (conj :task/move-task) (conj data)
+                (:task/update-text data)
+                  -> empty-wire (conj :task/update-text) (conj data)
+                (:task/remove-working id)
+                  -> empty-wire (conj :task/remove-working) (conj id)
+                (:task/remove-done id)
+                  -> empty-wire (conj :task/remove-done) (conj id)
+                (:task/touch-working id)
+                  -> empty-wire (conj :task/touch-working) (conj id)
+                (:task/clear-done) (conj empty-wire :task/clear-done)
+                (:reel/reset) (conj empty-wire :reel/reset)
+                (:reel/merge) (conj empty-wire :reel/merge)
           :examples $ []
-          :schema $ quote $ Fn UiOp (-> AnyEnum) (:open :reflect)
+          :schema $ quote $ Fn UiOp
+            -> $ List DataValue
         'user-to-wire $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn user-to-wire (user)
             ->
