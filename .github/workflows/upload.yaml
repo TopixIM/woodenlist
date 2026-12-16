@@ -104,36 +104,23 @@ jobs:
         secret-id: ${{ secrets.COS_SECRET_ID }}
         secret-key: ${{ secrets.COS_SECRET_KEY }}
 
-    - name: Upload web assets
+    - name: Upload web assets and server script
       if: steps.production.outputs.current == 'true'
-      id: deploy
-      uses: Pendect/action-rsyncer@v2.0.0
       env:
-        DEPLOY_KEY: ${{secrets.rsync_private_key}}
-      with:
-        flags: '-avzr --progress'
-        options: ''
-        ssh_options: ''
-        src: 'dist/*'
-        dest: 'rsync-user@tiye.me:/web-assets/repo/${{ github.repository }}'
-
-    - name: Display web upload status
-      if: steps.production.outputs.current == 'true'
-      run: echo "${{ steps.deploy.outputs.status }}"
-
-    - name: Upload server script
-      if: steps.production.outputs.current == 'true'
-      id: deploy-server
-      uses: Pendect/action-rsyncer@v2.0.0
-      env:
-        DEPLOY_KEY: ${{secrets.rsync_private_key}}
-      with:
-        flags: '-avzr --progress'
-        options: ''
-        ssh_options: ''
-        src: 'dist-server/*'
-        dest: 'rsync-user@tiye.me:/servers/woodenlist/'
-
-    - name: Display server upload status
-      if: steps.production.outputs.current == 'true'
-      run: echo "${{ steps.deploy-server.outputs.status }}"
+        DEPLOY_KEY: ${{ secrets.rsync_private_key }}
+      run: |
+        set -euo pipefail
+        test -n "$DEPLOY_KEY"
+        ssh_dir="$RUNNER_TEMP/woodenlist-ssh"
+        key_file="$ssh_dir/id_ed25519"
+        known_hosts_file="$GITHUB_WORKSPACE/.github/ssh_known_hosts"
+        install -d -m 700 "$ssh_dir"
+        install -m 600 /dev/null "$key_file"
+        printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$key_file"
+        trap 'rm -f "$key_file"' EXIT
+        rsync -avzr --progress \
+          -e "ssh -i $key_file -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known_hosts_file" \
+          dist/ "rsync-user@tiye.me:/web-assets/repo/${{ github.repository }}/"
+        rsync -avzr --progress \
+          -e "ssh -i $key_file -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known_hosts_file" \
+          dist-server/ "rsync-user@tiye.me:/servers/woodenlist/"

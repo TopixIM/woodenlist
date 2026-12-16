@@ -2381,7 +2381,7 @@
           :code $ quote $ defn get-backup-path! ()
             let
                 now $ extract-time $ get-time!
-              join-path calcit-dirname |backups
+              join-path $ [] calcit-dirname |backups
                 str $ .unwrap $ get now :month
                 str
                   .unwrap $ get now :day
@@ -2452,8 +2452,7 @@
                       println "|New client."
                   (:message sid msg)
                     let
-                        decoded $ try (schema/parse-server-input msg)
-                          fn (_error) None
+                        decoded $ schema/parse-server-input msg
                       match decoded
                         (:some input) (dispatch! input sid)
                         (:none) (eprintln "|Invalid or unknown Woodenlist wire operation")
