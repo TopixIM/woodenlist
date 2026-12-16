@@ -137,8 +137,8 @@
                 show-hud! $ js-cast hud! $ Fn String (JsNullish String) (-> Unit) (:features :js-ffi)
               if
                 or
-                  .some? $ nil->option client-errors
-                  .some? $ nil->option server-errors
+                  .some? $ js-nullish->option client-errors
+                  .some? $ js-nullish->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
                 do (show-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
@@ -239,7 +239,7 @@
                         hint-fn $ Fn (Map Tag respo-message.schema/MessageField)
                           Fn *dispatch-op $ -> Unit
                           -> Unit
-                        d! $ :: :session/remove-message info
+                        d! $ app.schema/UiOp :session/remove-message info
                         , &unit
                     comp-status-color $ :color view
                     if dev?
@@ -272,7 +272,7 @@
                     hint-fn $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op $ -> Unit
                       -> Unit
-                    d! $ :: :effect/connect
+                    d! $ app.schema/UiOp :effect/connect
                     , &unit
                 <>
                   if (= state :offline) "|Socket broken, click to retry" |Loading...
@@ -334,10 +334,11 @@
         'comp-done-task $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-done-task (states task editing?)
             let
-                remove-plugin $ use-confirm (>> states :remove)
+                remove-plugin $ use-confirm-with (>> states :remove)
                   {}
                     :style $ {} (:cursor :pointer) (:margin-right 16)
                     :text "|Remove record forever?"
+                  fn (cursor payload) (app.schema/UiOp :states cursor payload)
               div
                 {} (:class-name css/row)
                   :style $ {} (:margin "|8px 0") (:align-items :center)
@@ -353,7 +354,7 @@
                         :features :io :js-ffi :state
                       .show remove-plugin d! $ fn ()
                         hint-fn $ Fn $ -> Unit
-                        d! $ :: :task/remove-done $ :id task
+                        d! $ app.schema/UiOp :task/remove-done $ :id task
                         , &unit
                       , &unit
                   , None
@@ -366,7 +367,7 @@
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                           :features :js-ffi
-                        d! $ :: :task/move-task $ {}
+                        d! $ app.schema/UiOp :task/move-task $ {}
                           :id $ :id task
                           :from :done-tasks
                           :to :working-tasks
@@ -412,7 +413,7 @@
                               Fn *dispatch-op $ -> Unit
                               -> Unit
                               :features :js-ffi
-                            d! $ :: :router/change $ {} (:name :done) (:data year-month)
+                            d! $ app.schema/UiOp :router/change $ {} (:name :done) (:data year-month)
                             , &unit
                         <> year-month
                 space-x 8
@@ -432,7 +433,7 @@
                             Fn *dispatch-op $ -> Unit
                             -> Unit
                             :features :js-ffi
-                          d! $ :: :states cursor $ app.schema/done-tasks-state->value
+                          d! $ app.schema/UiOp :states cursor $ app.schema/done-tasks-state->value
                             assoc state :editing? $ not $ :editing? state
                           , &unit
                       a $ {} (:class-name css/link) (:inner-text |Edit)
@@ -441,7 +442,7 @@
                             Fn *dispatch-op $ -> Unit
                             -> Unit
                             :features :js-ffi
-                          d! $ :: :states cursor $ app.schema/done-tasks-state->value
+                          d! $ app.schema/UiOp :states cursor $ app.schema/done-tasks-state->value
                             assoc state :editing? $ not $ :editing? state
                           , &unit
                   let
@@ -513,10 +514,14 @@
             respo.comp.space :refer $ space-x space-y
             respo.util.list :refer $ map-val
             feather.core :refer $ comp-i comp-icon
-            respo-alerts.core :refer $ use-confirm
+            respo-alerts.core :refer $ use-confirm-with
             |dayjs :default dayjs
     'app.comp.home $ %{} 'FileEntry
       :defs $ {}
+        'MenuPayload $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum MenuPayload (:item app.schema/StateKey String) (:close)
+          :examples $ []
+          :schema $ quote EnumDef
         'RegExpHost $ %{} 'CodeEntry (:doc |)
           :code $ quote $ deftrait RegExpHost
             .test $ Fn app.comp.home/RegExpHost String $ -> Bool
@@ -538,8 +543,9 @@
           :code $ quote $ defcomp comp-home (states tasks)
             let
                 task-positions $ app.schema/working-task-positions tasks
-                create-plugin $ use-prompt (>> states :create)
+                create-plugin $ use-prompt-with (>> states :create)
                   {} (:text "|New task:") (:initial |)
+                  fn (cursor payload) (app.schema/UiOp :states cursor payload)
               div
                 {} (:class-name css/flex)
                   :style $ {} (:padding 16) (:overflow :auto)
@@ -559,7 +565,7 @@
                         hint-fn $ Fn String $ -> Unit
                         when
                           not $ .blank? result
-                          d! $ :: :task/create result
+                          d! $ app.schema/UiOp :task/create result
                         , &unit
                       , &unit
                 if (empty? task-positions)
@@ -575,7 +581,7 @@
                           hint-fn $ Fn String $ -> Unit
                           when
                             not $ .blank? result
-                            d! $ :: :task/create result
+                            d! $ app.schema/UiOp :task/create result
                           , &unit
                         , &unit
                   , None
@@ -605,12 +611,14 @@
                     app.schema/read-task-card-state raw $ :text task
                   (:none)
                     app.schema/TaskCardState :show-menu? false :show-editor? false :task-draft $ :text task
-                remove-plugin $ use-confirm (>> states :remove)
+                remove-plugin $ use-confirm-with (>> states :remove)
                   {} $ :text "|Sure to remove?"
-                update-plugin $ use-prompt (>> states :update)
+                  fn (cursor payload) (app.schema/UiOp :states cursor payload)
+                update-plugin $ use-prompt-with (>> states :update)
                   {} (:text "|Edit task:")
                     :initial $ :text task
                     :button-text |Edit
+                  fn (cursor payload) (app.schema/UiOp :states cursor payload)
               div
                 {}
                   :class-name $ str-spaced css/row css-item
@@ -630,7 +638,7 @@
                       Fn *dispatch-op $ -> Unit
                       -> Unit
                       :features :js-ffi
-                    d! $ :: :states cursor $ app.schema/task-card-state->value (assoc state :show-menu? true)
+                    d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value (assoc state :show-menu? true)
                     , &unit
                   :draggable true
                   :on $ {} $ :dragend
@@ -639,7 +647,7 @@
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                         :features :js-ffi
-                      d! $ :: :task/touch-working $ :id task
+                      d! $ app.schema/UiOp :task/touch-working $ :id task
                       , &unit
                 <> (:text task)
                   decode-map-as
@@ -665,7 +673,7 @@
                     hint-fn $ Fn
                       Fn *dispatch-op $ -> Unit
                       -> Unit
-                    d! $ :: :states cursor $ app.schema/task-card-state->value (assoc state :show-menu? false)
+                    d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value (assoc state :show-menu? false)
                     , &unit
                   fn (item d!)
                     hint-fn $ Fn (JsNullish respo-alerts.schema/MenuItem)
@@ -676,40 +684,40 @@
                         new-state $ assoc state :show-menu? false
                       match (menu-selection item)
                         :finish $ do
-                          d! $ :: :task/move-task $ {}
+                          d! $ app.schema/UiOp :task/move-task $ {}
                             :id $ :id task
                             :from :working-tasks
                             :to :done-tasks
-                          d! $ :: :states cursor $ app.schema/task-card-state->value new-state
+                          d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
                         :postpone $ do
-                          d! $ :: :task/move-task $ {}
+                          d! $ app.schema/UiOp :task/move-task $ {}
                             :id $ :id task
                             :from :working-tasks
                             :to :pending-tasks
-                          d! $ :: :states cursor $ app.schema/task-card-state->value new-state
+                          d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
                         :edit $ do
-                          d! $ :: :states cursor $ app.schema/task-card-state->value new-state
+                          d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
                           .show update-plugin d! $ fn (text)
                             hint-fn $ Fn String $ -> Unit
-                            d! $ :: :task/update-text $ {}
+                            d! $ app.schema/UiOp :task/update-text $ {}
                               :id $ :id task
                               :text text
                               :group :working-tasks
                               :time $ unix-time-ms
                             , &unit
                         :remove $ do
-                          d! $ :: :states cursor $ app.schema/task-card-state->value new-state
+                          d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
                           .show remove-plugin d! $ fn ()
                             hint-fn $ Fn $ -> Unit
-                            d! $ :: :task/remove-working $ :id task
+                            d! $ app.schema/UiOp :task/remove-working $ :id task
                             , &unit
                         :touch $ do
-                          d! $ :: :task/touch-working $ :id task
-                          d! $ :: :states cursor $ app.schema/task-card-state->value new-state
+                          d! $ app.schema/UiOp :task/touch-working $ :id task
+                          d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
                         :open $ do
                           js/window.open $ first-match (:text task) url-pattern
-                          d! $ :: :states cursor $ app.schema/task-card-state->value new-state
-                        :close $ d! $ :: :states cursor (app.schema/task-card-state->value new-state)
+                          d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
+                        :close $ d! $ app.schema/UiOp :states cursor (app.schema/task-card-state->value new-state)
                         _ nil
                     , &unit
                 .render remove-plugin
@@ -756,9 +764,9 @@
           :schema $ quote $ Fn Input (-> Tag) (:generics Input) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |modal-menu-payload)
             :code $ quote $ do
-              assert= :finish $ menu-selection $ :: :item :finish nil
-              assert= :unselected $ menu-selection $ :: :item |not-a-tag nil
-              assert= :close $ menu-selection $ :: :close
+              assert= :finish $ menu-selection $ MenuPayload :item :finish |Finish
+              assert= :unselected $ menu-selection $ MenuPayload :item |not-a-tag |Other
+              assert= :close $ menu-selection $ MenuPayload :close
             :tags $ #{} :unit
         'url-pattern $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def url-pattern (make-regexp |https?://\S+)
@@ -775,7 +783,7 @@
             respo.comp.space :refer $ space-x
             respo.css :refer $ defstyle
             feather.core :refer $ comp-icon
-            respo-alerts.core :refer $ use-confirm use-prompt comp-modal-menu
+            respo-alerts.core :refer $ use-confirm-with use-prompt-with comp-modal-menu
             cumulo-util.core :refer $ delay!
     'app.comp.login $ %{} 'FileEntry
       :defs $ {}
@@ -804,7 +812,7 @@
                           hint-fn $ Fn respo.schema/RespoEvent
                             Fn *dispatch-op $ -> Unit
                             -> Unit
-                          d! $ :: :states cursor $ app.schema/login-state->value
+                          d! $ app.schema/UiOp :states cursor $ app.schema/login-state->value
                             assoc state :username $ respo.core/event-value e
                           , &unit
                     space-y 8
@@ -815,7 +823,7 @@
                           hint-fn $ Fn respo.schema/RespoEvent
                             Fn *dispatch-op $ -> Unit
                             -> Unit
-                          d! $ :: :states cursor $ app.schema/login-state->value
+                          d! $ app.schema/UiOp :states cursor $ app.schema/login-state->value
                             assoc state :password $ respo.core/event-value e
                           , &unit
                         :type |password
@@ -837,8 +845,8 @@
                 -> Unit
                 :features :js-ffi
               if signup?
-                dispatch! $ :: :user/sign-up $ [] username password
-                dispatch! $ :: :user/log-in $ [] username password
+                dispatch! $ app.schema/UiOp :user/sign-up $ [] username password
+                dispatch! $ app.schema/UiOp :user/log-in $ [] username password
               js-ffi.browser/storage-set! (:storage-key config/site)
                 format-cirru-edn $ [] username password
               , &unit
@@ -891,9 +899,10 @@
         'comp-task $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-task (states task)
             let
-                update-plugin $ use-prompt (>> states :update)
+                update-plugin $ use-prompt-with (>> states :update)
                   {} (:text "|Update task:")
                     :initial $ :text task
+                  fn (cursor payload) (app.schema/UiOp :states cursor payload)
               div
                 {} (:class-name css/row)
                   :style $ {} (:margin "|8px 0") (:align-items :center) (:max-width 480) (:width |100%)
@@ -912,7 +921,7 @@
                         :features :js-ffi
                       .show update-plugin d! $ fn (result)
                         hint-fn $ Fn String $ -> Unit
-                        d! $ :: :task/update-text $ {}
+                        d! $ app.schema/UiOp :task/update-text $ {}
                           :id $ :id task
                           :text result
                           :group :pending-tasks
@@ -928,7 +937,7 @@
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                         :features :js-ffi
-                      d! $ :: :task/move-task $ {}
+                      d! $ app.schema/UiOp :task/move-task $ {}
                         :id $ :id task
                         :from :pending-tasks
                         :to :working-tasks
@@ -956,7 +965,7 @@
             respo.comp.inspect :refer $ comp-inspect
             respo.comp.space :refer $ space-x
             respo.util.list :refer $ map-val
-            respo-alerts.core :refer $ use-prompt comp-modal-menu
+            respo-alerts.core :refer $ use-prompt-with comp-modal-menu
             feather.core :refer $ comp-i
     'app.comp.profile $ %{} 'FileEntry
       :defs $ {}
@@ -1004,7 +1013,7 @@
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                         :features :js-ffi
-                      dispatch! $ :: :user/log-out
+                      dispatch! $ app.schema/UiOp :user/log-out
                       js-ffi.browser/storage-remove! $ :storage-key config/site
                       , &unit
                   <> "|Log out"
@@ -1059,7 +1068,7 @@
                         hint-fn $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
-                        d! $ :: :router/change $ {} (:name :home)
+                        d! $ app.schema/UiOp :router/change $ {} (:name :home)
                         , &unit
                       :style $ if (app.schema/view-route-selected? router :home)
                         {} $ :color :white
@@ -1071,7 +1080,7 @@
                       match numbers
                         (:some counts)
                           str $ :working counts
-                        (:none) (str nil)
+                        (:none) |
                       , style-count
                   div
                     {}
@@ -1079,7 +1088,7 @@
                         hint-fn $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
-                        d! $ :: :router/change $ {} (:name :pending)
+                        d! $ app.schema/UiOp :router/change $ {} (:name :pending)
                         , &unit
                       :class-name $ str-spaced css/row css-entry
                       :style $ if (app.schema/view-route-selected? router :pending)
@@ -1092,7 +1101,7 @@
                       match numbers
                         (:some counts)
                           str $ :pending counts
-                        (:none) (str nil)
+                        (:none) |
                       , style-count
                   div
                     {}
@@ -1100,7 +1109,7 @@
                         hint-fn $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
-                        d! $ :: :router/change $ {} (:name :done)
+                        d! $ app.schema/UiOp :router/change $ {} (:name :done)
                         , &unit
                       :class-name $ str-spaced css/row css-entry
                       :style $ if (app.schema/view-route-selected? router :done)
@@ -1113,7 +1122,7 @@
                       match numbers
                         (:some counts)
                           str $ :done counts
-                        (:none) (str nil)
+                        (:none) |
                       , style-count
                 div
                   {} $ :class-name css/column
@@ -1127,7 +1136,7 @@
                         hint-fn $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
-                        d! $ :: :router/change $ {} (:name :profile)
+                        d! $ app.schema/UiOp :router/change $ {} (:name :profile)
                         , &unit
                     div
                       {} $ :class-name css-icon
@@ -1136,7 +1145,7 @@
                       match numbers
                         (:some counts)
                           str $ :sessions counts
-                        (:none) (str nil)
+                        (:none) |
                       , style-count
           :examples $ []
           :schema $ quote $ Fn (Option app.schema/ViewRouter) Bool (Option app.schema/ViewNumbers) (-> respo.schema/Component)
@@ -1458,13 +1467,10 @@
                   Map Tag app.schema/DataValue
                 user-fields $ match (get fields :user)
                   (:some value)
-                    if
-                      .none? $ nil->option value
-                      {}
-                      match
-                        try-decode-map-as value $ Map Tag app.schema/DataValue
-                        (:ok m) m
-                        (:err _) ({})
+                    match
+                      try-decode-map-as value $ Map Tag app.schema/DataValue
+                      (:ok m) m
+                      (:err _) ({})
                   (:none) ({})
                 messages $ match (get session :messages)
                   (:some value)
@@ -1535,14 +1541,14 @@
           :schema $ quote $ Fn Input (-> Database) (:generics Input)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-domain-and-task-roundtrip)
             :code $ quote $ let
-                task $ {} (:id |t1) (:text "|任务🐈") (:time 0) (:mode nil) (:extension false)
-                user $ {} (:id |u1) (:name "|本地用户🐈") (:password |digest) (:nickname nil) (:avatar nil)
+                task $ {} (:id |t1) (:text "|任务🐈") (:time 0) (:mode None) (:extension false)
+                user $ {} (:id |u1) (:name "|本地用户🐈") (:password |digest) (:nickname None) (:avatar None)
                   :working-tasks $ {} $ |t1 task
                   :pending-tasks $ {}
                   :done-tasks $ {}
                   :custom-user true
-                session $ {} (:id 1) (:user-id |u1) (:nickname nil)
-                  :router $ {} (:name :home) (:data nil)
+                session $ {} (:id 1) (:user-id |u1) (:nickname None)
+                  :router $ {} (:name :home) (:data None)
                   :messages $ {}
                   :custom-session |retained
                 raw $ {}
@@ -1618,23 +1624,22 @@
           :code $ quote $ defn decode-nullable-field (fields field decoder)
             match (get fields field)
               (:some value) (decoder value)
-              (:none) (decoder nil)
+              (:none)
+                decoder $ {}
           :examples $ []
-          :schema $ quote $ Fn (Map K Field) K
-            Fn (JsNullish Field) (-> T)
+          :schema $ quote $ Fn (Map K DataValue) K
+            Fn DataValue $ -> T
             -> T
-            :generics K Field T
+            :generics K T
         'decode-optional-field $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-optional-field (fields field decoder)
             match (get fields field)
               (:some value)
-                if
-                  .none? $ nil->option value
-                  , None $ match
-                    try-decode-map-as value $ Option Unit
-                    (:ok _) None
-                    (:err _)
-                      Some $ decoder value
+                match
+                  try-decode-map-as value $ Option Unit
+                  (:ok _) None
+                  (:err _)
+                    Some $ decoder value
               (:none) None
           :examples $ []
           :schema $ quote $ Fn (Map Tag Field) Tag
@@ -1713,13 +1718,11 @@
                       decode-map-as value 'String
                     , :router
                       decode-nullable-field fields :router $ fn (value)
-                        hint-fn $ Fn (JsNullish DataValue)
-                          -> $ Map Tag DataValue
+                        hint-fn $ Fn DataValue $ -> (Map Tag DataValue)
                         decode-map-as value $ Map Tag app.schema/DataValue
                       , :messages
                         decode-nullable-field fields :messages $ fn (value)
-                          hint-fn $ Fn (JsNullish DataValue)
-                            -> $ Map String DataValue
+                          hint-fn $ Fn DataValue $ -> (Map String DataValue)
                           decode-map-as value $ Map String app.schema/DataValue
                         , :extra $ -> fields (dissoc :id) (dissoc :user-id) (dissoc :nickname) (dissoc :router) (dissoc :messages)
           :examples $ []
@@ -1760,7 +1763,7 @@
           :schema $ quote $ Fn Input (-> Task) (:generics Input)
           :tests $ [] $ %{} 'TestEntry (:name |legacy-task-roundtrip-preserves-extension)
             :code $ quote $ let
-                raw $ {} (:id |t1) (:text "|迁移任务🐈") (:mode nil) (:time 0) (:custom false)
+                raw $ {} (:id |t1) (:text "|迁移任务🐈") (:mode None) (:time 0) (:custom false)
                 task $ decode-task raw
               assert= (normalize-tag-map raw) (task-to-wire task)
               assert= task $ decode-task $ task-to-wire task
@@ -1861,10 +1864,10 @@
                   .unwrap $ get fields :name
                   , Tag
                 data $ .unwrap-or (get fields :data) ({})
-                payload $ if
-                  .none? $ nil->option data
-                  {}
-                  , data
+                payload $ match
+                  try-decode-map-as data $ Option Unit
+                  (:ok _) ({})
+                  (:err _) data
               match name
                 :home $ ViewRouter :home $ decode-tasks payload
                 :pending $ ViewRouter :pending $ decode-tasks payload
@@ -2313,9 +2316,9 @@
           :tests $ [] $ %{} 'TestEntry (:name |preserve-time-position-and-key-render-order)
             :code $ quote $ let
                 tasks $ {}
-                  |a $ {} (:id |a) (:text |A) (:mode nil) (:time 1)
-                  |z $ {} (:id |z) (:text |Z) (:mode nil) (:time 3)
-                  |m $ {} (:id |m) (:text |M) (:mode nil) (:time 2)
+                  |a $ {} (:id |a) (:text |A) (:mode None) (:time 1)
+                  |z $ {} (:id |z) (:text |Z) (:mode None) (:time 3)
+                  |m $ {} (:id |m) (:text |M) (:mode None) (:time 2)
                 decoded $ decode-tasks tasks
               assert= ([] |z |m |a)
                 map (sorted-task-values decoded)
@@ -2696,22 +2699,22 @@
                         (app.schema/ServerOp action) action
                         _ $ raise "|Expected a recordable operation"
                       , 1 id time true
-                  connected $ step initial (:: :session/connect) |connect 0
+                  connected $ step initial (app.schema/ServerOp :session/connect) |connect 0
                   signed-up $ step connected
-                    :: :user/sign-up $ [] "|用户🐈" |synthetic-password
+                    app.schema/UiOp :user/sign-up $ [] "|用户🐈" |synthetic-password
                     , |u1 1
-                  created $ step signed-up (:: :task/create "|原始任务🐈") |t1 2
-                  touched $ step created (:: :task/touch-working |t1) |touch 3
+                  created $ step signed-up (app.schema/UiOp :task/create "|原始任务🐈") |t1 2
+                  touched $ step created (app.schema/UiOp :task/touch-working |t1) |touch 3
                   edited $ step touched
-                    :: :task/update-text $ {} (:id |t1) (:group :working-tasks) (:text "|已编辑🐈") (:time 4)
+                    app.schema/UiOp :task/update-text $ {} (:id |t1) (:group :working-tasks) (:text "|已编辑🐈") (:time 4)
                     , |edit 99
                   pending $ step edited
-                    :: :task/move-task $ {} (:id |t1) (:from :working-tasks) (:to :pending-tasks)
+                    app.schema/UiOp :task/move-task $ {} (:id |t1) (:from :working-tasks) (:to :pending-tasks)
                     , |move1 5
                   done $ step pending
-                    :: :task/move-task $ {} (:id |t1) (:from :pending-tasks) (:to :done-tasks)
+                    app.schema/UiOp :task/move-task $ {} (:id |t1) (:from :pending-tasks) (:to :done-tasks)
                     , |move2 6
-                  cleared $ step done (:: :task/clear-done nil) |clear 7
+                  cleared $ step done (app.schema/UiOp :task/clear-done) |clear 7
                   refreshed $ cumulo-reel.core/refresh-typed-reel cleared base updater
                   user-at $ fn (reel)
                     hint-fn $ Fn (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String) (-> app.schema/User)
@@ -2739,8 +2742,8 @@
                   :user-id $ app.updater.session/get-session (:db refreshed) 1
                 assert=
                   Some $ app.schema/ServerEffect :ping
-                  app.schema/decode-server-input $ :: :effect/ping
-                assert= None $ app.schema/decode-server-input $ :: :unrecognized
+                  app.schema/parse-server-input "|:: :effect/ping"
+                assert= None $ app.schema/parse-server-input "|:: :unrecognized"
               :tags $ #{} :unit
             %{} 'TestEntry (:name |stale-edit-keeps-server-alive)
               :code $ quote $ let
@@ -2990,7 +2993,7 @@
                   let
                       user $ schema/decode-user $ {} (:id op-id) (:name username) (:nickname username)
                         :password $ md5 $ :password credentials
-                        :avatar nil
+                        :avatar None
                       session $ app.updater.session/get-session db sid
                       next-db $ struct-with db $ :users
                         assoc (:users db) op-id user
