@@ -236,7 +236,7 @@
                             , respo.schema/ChildNode
                     comp-messages (:messages view) ({})
                       fn (info d!)
-                        hint-fn $ Fn (Map Tag respo-message.schema/MessageField)
+                        fn-type $ Fn (Map Tag respo-message.schema/MessageField)
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                         d! $ app.schema/UiOp :session/remove-message info
@@ -269,7 +269,7 @@
                 {}
                   :style $ {} (:cursor :pointer) (:line-height |32px)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op $ -> Unit
                       -> Unit
                     d! $ app.schema/UiOp :effect/connect
@@ -348,12 +348,12 @@
                   Some $ comp-icon :trash
                     &{} :font-size 14 :color (hsl 0 0 50) :cursor :pointer
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :js-ffi :state
                       .show remove-plugin d! $ fn ()
-                        hint-fn $ Fn $ -> Unit
+                        fn-type $ Fn $ -> Unit
                         d! $ app.schema/UiOp :task/remove-done $ :id task
                         , &unit
                       , &unit
@@ -363,7 +363,7 @@
                     {}
                       :style $ {} $ :cursor :pointer
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                           :features :js-ffi
@@ -409,7 +409,7 @@
                             {} (:cursor :pointer) (:padding "|0 8px")
                           :class-name |item
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn *dispatch-op $ -> Unit
                               -> Unit
                               :features :js-ffi
@@ -429,7 +429,7 @@
                     if (:editing? state)
                       a $ {} (:class-name css/link) (:inner-text |Done)
                         :on-click $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn *dispatch-op $ -> Unit
                             -> Unit
                             :features :js-ffi
@@ -438,7 +438,7 @@
                           , &unit
                       a $ {} (:class-name css/link) (:inner-text |Edit)
                         :on-click $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn *dispatch-op $ -> Unit
                             -> Unit
                             :features :js-ffi
@@ -557,12 +557,12 @@
                   comp-icon :plus
                     &{} :font-size 14 :color (hsl 0 0 50) :cursor :ponter
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :js-ffi :state
                       .show create-plugin d! $ fn (result)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         when
                           not $ .blank? result
                           d! $ app.schema/UiOp :task/create result
@@ -573,12 +573,12 @@
                     {} $ :class-name css/row-parted
                     button $ {} (:class-name css/button) (:inner-text |Add)
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                           :features :js-ffi
                         .show create-plugin d! $ fn (result)
-                          hint-fn $ Fn String $ -> Unit
+                          fn-type $ Fn String $ -> Unit
                           when
                             not $ .blank? result
                             d! $ app.schema/UiOp :task/create result
@@ -634,7 +634,7 @@
                         {} $ :top top
                         Map Tag respo.schema/CssEntryValue
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op $ -> Unit
                       -> Unit
                       :features :js-ffi
@@ -643,7 +643,7 @@
                   :draggable true
                   :on $ {} $ :dragend
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                         :features :js-ffi
@@ -670,13 +670,13 @@
                         {} (:value :remove) (:display |Remove)
                   :show-menu? state
                   fn (d!)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Fn *dispatch-op $ -> Unit
                       -> Unit
                     d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value (assoc state :show-menu? false)
                     , &unit
                   fn (item d!)
-                    hint-fn $ Fn (JsNullish respo-alerts.schema/MenuItem)
+                    fn-type $ Fn (JsNullish respo-alerts.schema/MenuItem)
                       Fn *dispatch-op $ -> Unit
                       -> Unit
                       :features :js-ffi
@@ -698,7 +698,7 @@
                         :edit $ do
                           d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
                           .show update-plugin d! $ fn (text)
-                            hint-fn $ Fn String $ -> Unit
+                            fn-type $ Fn String $ -> Unit
                             d! $ app.schema/UiOp :task/update-text $ {}
                               :id $ :id task
                               :text text
@@ -708,7 +708,7 @@
                         :remove $ do
                           d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
                           .show remove-plugin d! $ fn ()
-                            hint-fn $ Fn $ -> Unit
+                            fn-type $ Fn $ -> Unit
                             d! $ app.schema/UiOp :task/remove-working $ :id task
                             , &unit
                         :touch $ do
@@ -809,7 +809,7 @@
                       input $ {} (:placeholder |Username) (:class-name css/input)
                         :value $ :username state
                         :on-input $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn *dispatch-op $ -> Unit
                             -> Unit
                           d! $ app.schema/UiOp :states cursor $ app.schema/login-state->value
@@ -820,7 +820,7 @@
                       input $ {} (:placeholder |Password) (:class-name css/input)
                         :value $ :password state
                         :on-input $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn *dispatch-op $ -> Unit
                             -> Unit
                           d! $ app.schema/UiOp :states cursor $ app.schema/login-state->value
@@ -840,7 +840,7 @@
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn *dispatch-op $ -> Unit
                 -> Unit
                 :features :js-ffi
@@ -915,12 +915,12 @@
                     :inner-text $ :text task
                     :style $ {} (:display :block) (:height 32) (:line-height |32px) (:overflow :auto) (:white-space :nowrap)
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                         :features :js-ffi
                       .show update-plugin d! $ fn (result)
-                        hint-fn $ Fn String $ -> Unit
+                        fn-type $ Fn String $ -> Unit
                         d! $ app.schema/UiOp :task/update-text $ {}
                           :id $ :id task
                           :text result
@@ -933,7 +933,7 @@
                   {}
                     :style $ {} $ :cursor :pointer
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                         :features :js-ffi
@@ -996,7 +996,7 @@
                 button
                   {} (:class-name css/button)
                     :on-click $ fn (e dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                         :features :js-ffi
@@ -1009,7 +1009,7 @@
                   {} (:class-name css/button)
                     :style $ {} (:color :red) (:border-color :red)
                     :on-click $ fn (e dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
                         :features :js-ffi
@@ -1065,7 +1065,7 @@
                     {}
                       :class-name $ str-spaced css/row css-entry
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                         d! $ app.schema/UiOp :router/change $ {} (:name :home)
@@ -1085,7 +1085,7 @@
                   div
                     {}
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                         d! $ app.schema/UiOp :router/change $ {} (:name :pending)
@@ -1106,7 +1106,7 @@
                   div
                     {}
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                         d! $ app.schema/UiOp :router/change $ {} (:name :done)
@@ -1133,7 +1133,7 @@
                         {} $ :color :white
                         {}
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op $ -> Unit
                           -> Unit
                         d! $ app.schema/UiOp :router/change $ {} (:name :profile)
@@ -1431,7 +1431,7 @@
               (Map m)
                 recollect.edn-diff/TwigVal :map $ map (.to-list m)
                   fn (pair)
-                    hint-fn $ Fn (Tuple DataValue DataValue) (-> recollect.edn-diff/TwigEntry)
+                    fn-type $ Fn (Tuple DataValue DataValue) (-> recollect.edn-diff/TwigEntry)
                     recollect.edn-diff/TwigEntry :key
                       data-value->twig-key $ nth pair 0
                       , :val $ data-value->twig-val $ nth pair 1
@@ -1486,10 +1486,10 @@
                     , 'Number
                   , :messages messages :router (decode-optional-field fields :router decode-view-router) :numbers (decode-optional-field fields :numbers decode-view-numbers) :user-name
                     decode-optional-field user-fields :name $ fn (value)
-                      hint-fn $ Fn DataValue $ -> String
+                      fn-type $ Fn DataValue $ -> String
                       decode-map-as value 'String
                     , :color $ decode-optional-field fields :color $ fn (value)
-                      hint-fn $ Fn DataValue $ -> String
+                      fn-type $ Fn DataValue $ -> String
                       decode-map-as value 'String
           :examples $ []
           :schema $ quote $ Fn (Map Tag DataValue) (-> ClientView)
@@ -1710,19 +1710,19 @@
                   , 'Number
                 , :user-id
                   decode-optional-field fields :user-id $ fn (value)
-                    hint-fn $ Fn DataValue $ -> String
+                    fn-type $ Fn DataValue $ -> String
                     decode-map-as value 'String
                   , :nickname
                     decode-optional-field fields :nickname $ fn (value)
-                      hint-fn $ Fn DataValue $ -> String
+                      fn-type $ Fn DataValue $ -> String
                       decode-map-as value 'String
                     , :router
                       decode-nullable-field fields :router $ fn (value)
-                        hint-fn $ Fn DataValue $ -> (Map Tag DataValue)
+                        fn-type $ Fn DataValue $ -> (Map Tag DataValue)
                         decode-map-as value $ Map Tag app.schema/DataValue
                       , :messages
                         decode-nullable-field fields :messages $ fn (value)
-                          hint-fn $ Fn DataValue $ -> (Map String DataValue)
+                          fn-type $ Fn DataValue $ -> (Map String DataValue)
                           decode-map-as value $ Map String app.schema/DataValue
                         , :extra $ -> fields (dissoc :id) (dissoc :user-id) (dissoc :nickname) (dissoc :router) (dissoc :messages)
           :examples $ []
@@ -1732,7 +1732,7 @@
             filter-map-kv
               decode-map-as raw $ Map Number app.schema/DataValue
               fn (key value)
-                hint-fn $ Fn Number DataValue $ -> (MapEntryDecision Number Session)
+                fn-type $ Fn Number DataValue $ -> (MapEntryDecision Number Session)
                 MapEntryDecision :keep key $ decode-session value
           :examples $ []
           :schema $ quote $ Fn Input
@@ -1756,7 +1756,7 @@
                       , 'Number
                     , :mode
                       decode-optional-field fields :mode $ fn (v)
-                        hint-fn $ Fn DataValue $ -> Tag
+                        fn-type $ Fn DataValue $ -> Tag
                         decode-map-as v 'Tag
                       , :extra $ -> fields (dissoc :id) (dissoc :text) (dissoc :time) (dissoc :mode)
           :examples $ []
@@ -1784,7 +1784,7 @@
           :code $ quote $ defn decode-tasks (raw)
             filter-map-kv (normalize-string-map raw)
               fn (id value)
-                hint-fn $ Fn String DataValue $ -> (MapEntryDecision String Task)
+                fn-type $ Fn String DataValue $ -> (MapEntryDecision String Task)
                 MapEntryDecision :keep id $ decode-task value
           :examples $ []
           :schema $ quote $ Fn Input
@@ -1816,11 +1816,11 @@
                       , 'String
                     , :nickname
                       decode-optional-field fields :nickname $ fn (value)
-                        hint-fn $ Fn DataValue $ -> String
+                        fn-type $ Fn DataValue $ -> String
                         decode-map-as value 'String
                       , :avatar
                         decode-optional-field fields :avatar $ fn (value)
-                          hint-fn $ Fn DataValue $ -> String
+                          fn-type $ Fn DataValue $ -> String
                           decode-map-as value 'String
                         , :working-tasks (decode-nullable-field task-fields :working-tasks decode-tasks) :pending-tasks (decode-nullable-field task-fields :pending-tasks decode-tasks) :done-tasks (decode-nullable-field task-fields :done-tasks decode-tasks) :extra $ -> fields (dissoc :id) (dissoc :name) (dissoc :password) (dissoc :nickname) (dissoc :avatar) (dissoc :working-tasks) (dissoc :pending-tasks) (dissoc :done-tasks)
           :examples $ []
@@ -1829,7 +1829,7 @@
           :code $ quote $ defn decode-users (raw)
             filter-map-kv (normalize-string-map raw)
               fn (key value)
-                hint-fn $ Fn String DataValue $ -> (MapEntryDecision String User)
+                fn-type $ Fn String DataValue $ -> (MapEntryDecision String User)
                 MapEntryDecision :keep key $ decode-user value
           :examples $ []
           :schema $ quote $ Fn Input
@@ -1899,7 +1899,7 @@
                 let
                     init $ assert-type ({}) (Map DataValue DataValue)
                   foldl (.to-list entries) init $ fn (acc pair)
-                    hint-fn $ Fn (Map DataValue DataValue) (Tuple EdnValue EdnValue)
+                    fn-type $ Fn (Map DataValue DataValue) (Tuple EdnValue EdnValue)
                       -> $ Map DataValue DataValue
                     assoc acc
                       edn->data-value $ nth pair 0
@@ -1913,7 +1913,7 @@
                 let
                     init $ assert-type ({}) (Map Tag DataValue)
                   foldl (.to-list entries) init $ fn (acc pair)
-                    hint-fn $ Fn (Map Tag DataValue) (Tuple EdnValue EdnValue)
+                    fn-type $ Fn (Map Tag DataValue) (Tuple EdnValue EdnValue)
                       -> $ Map Tag DataValue
                     match (nth pair 0)
                       (:tag t)
@@ -1947,7 +1947,7 @@
                         let
                             init $ assert-type ({}) (Map String DataValue)
                           foldl (.to-list entries) init $ fn (acc pair)
-                            hint-fn $ Fn (Map String DataValue) (Tuple EdnValue EdnValue)
+                            fn-type $ Fn (Map String DataValue) (Tuple EdnValue EdnValue)
                               -> $ Map String DataValue
                             match (nth pair 0)
                               (:string s)
@@ -2208,7 +2208,7 @@
                 let
                     init $ assert-type ({}) (Map DataValue DataValue)
                   foldl entries init $ fn (acc entry)
-                    hint-fn $ Fn (Map DataValue DataValue) recollect.edn-diff/TwigEntry $ -> (Map DataValue DataValue)
+                    fn-type $ Fn (Map DataValue DataValue) recollect.edn-diff/TwigEntry $ -> (Map DataValue DataValue)
                     assoc acc
                       twig-key->data-value $ :key entry
                       twig-val->data-value $ :val entry
@@ -2221,7 +2221,7 @@
                 let
                     init $ assert-type ({}) (Map Tag DataValue)
                   foldl entries init $ fn (acc entry)
-                    hint-fn $ Fn (Map Tag DataValue) recollect.edn-diff/TwigEntry $ -> (Map Tag DataValue)
+                    fn-type $ Fn (Map Tag DataValue) recollect.edn-diff/TwigEntry $ -> (Map Tag DataValue)
                     match (:key entry)
                       (:tag t)
                         assoc acc (to-tag t)
@@ -2444,7 +2444,7 @@
             wss-serve!
               {} $ :port port
               fn (event)
-                hint-fn $ Fn wss.core/WssEvent $ -> Unit
+                fn-type $ Fn wss.core/WssEvent $ -> Unit
                 match event
                   (:connect sid)
                     do
@@ -2475,7 +2475,7 @@
             let
                 reel-length $ .len $ :records reel
               wss-each! $ fn (sid)
-                hint-fn $ Fn Number $ -> Unit
+                fn-type $ Fn Number $ -> Unit
                 let
                     db $ :db reel
                     session $ get (:sessions db) sid
@@ -2543,7 +2543,7 @@
                           user $ .unwrap $ get (:users db) uid
                           router $ :router session
                           route $ schema/decode-optional-field router :name $ fn (value)
-                            hint-fn $ Fn schema/DataValue $ -> Tag
+                            fn-type $ Fn schema/DataValue $ -> Tag
                             decode-map-as value 'Tag
                           route-data $ match route
                             (:none)
@@ -2562,7 +2562,7 @@
                                 :done $ assert-type
                                   twig-done-tasks (:done-tasks user)
                                     schema/decode-optional-field router :data $ fn (value)
-                                      hint-fn $ Fn schema/DataValue $ -> String
+                                      fn-type $ Fn schema/DataValue $ -> String
                                       decode-map-as value String
                                   , schema/DataValue
                                 _ $ assert-type ({}) schema/DataValue
@@ -2690,7 +2690,7 @@
                   base $ app.schema/decode-database app.schema/database
                   initial $ assert-type (cumulo-reel.core/init-typed-reel base) (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String)
                   step $ fn (reel op id time)
-                    hint-fn $ Fn (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String) WireOp String Number (:generics WireOp)
+                    fn-type $ Fn (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String) WireOp String Number (:generics WireOp)
                       -> $ cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String
                     cumulo-reel.core/reel-reducer-pure reel updater
                       cumulo-reel.core/ReelOp :domain $ match
@@ -2716,7 +2716,7 @@
                   cleared $ step done (app.schema/UiOp :task/clear-done) |clear 7
                   refreshed $ cumulo-reel.core/refresh-typed-reel cleared base updater
                   user-at $ fn (reel)
-                    hint-fn $ Fn (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String) (-> app.schema/User)
+                    fn-type $ Fn (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String) (-> app.schema/User)
                     .unwrap $ get
                       :users $ :db reel
                       , |u1
