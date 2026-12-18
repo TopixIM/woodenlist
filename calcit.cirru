@@ -236,9 +236,6 @@
                             , respo.schema/ChildNode
                     comp-messages (:messages view) ({})
                       fn (info d!)
-                        fn-type $ Fn (Map Tag respo-message.schema/MessageField)
-                          Fn *dispatch-op $ -> Unit
-                          -> Unit
                         d! $ app.schema/UiOp :session/remove-message info
                         , &unit
                     comp-status-color $ :color view
@@ -525,17 +522,12 @@
         'RegExpHost $ %{} 'CodeEntry (:doc |)
           :code $ quote $ deftrait RegExpHost
             .test $ Fn app.comp.home/RegExpHost String $ -> Bool
+            .exec $ Fn app.comp.home/RegExpHost String $ -> (JsNullish app.comp.home/RegExpMatchHost)
           :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
         'RegExpMatchHost $ %{} 'CodeEntry (:doc |)
           :code $ quote $ deftrait RegExpMatchHost (:0 'String)
-          :examples $ []
-          :ffi $ {} (:backend :js) (:kind :external-object)
-          :schema $ quote Trait
-        'StringMatchHost $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ deftrait StringMatchHost
-            .match $ Fn app.comp.home/StringMatchHost app.comp.home/RegExpHost $ -> (JsNullish app.comp.home/RegExpMatchHost)
           :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
@@ -670,9 +662,6 @@
                         {} (:value :remove) (:display |Remove)
                   :show-menu? state
                   fn (d!)
-                    fn-type $ Fn
-                      Fn *dispatch-op $ -> Unit
-                      -> Unit
                     d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value (assoc state :show-menu? false)
                     , &unit
                   fn (item d!)
@@ -734,8 +723,7 @@
         'first-match $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn first-match (text pattern)
             let
-                typed-text $ unsafe-coerce text 'app.comp.home/StringMatchHost
-                result $ .match typed-text pattern
+                result $ .exec pattern text
               match (js-nullish->option result)
                 (:some matched) (.-0 matched)
                 (:none) |
@@ -840,10 +828,6 @@
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
-              fn-type $ Fn respo.schema/RespoEvent
-                Fn *dispatch-op $ -> Unit
-                -> Unit
-                :features :js-ffi
               if signup?
                 dispatch! $ app.schema/UiOp :user/sign-up $ [] username password
                 dispatch! $ app.schema/UiOp :user/log-in $ [] username password
@@ -1485,12 +1469,8 @@
                     .unwrap $ get fields :reel-length
                     , 'Number
                   , :messages messages :router (decode-optional-field fields :router decode-view-router) :numbers (decode-optional-field fields :numbers decode-view-numbers) :user-name
-                    decode-optional-field user-fields :name $ fn (value)
-                      fn-type $ Fn DataValue $ -> String
-                      decode-map-as value 'String
-                    , :color $ decode-optional-field fields :color $ fn (value)
-                      fn-type $ Fn DataValue $ -> String
-                      decode-map-as value 'String
+                    decode-optional-field user-fields :name $ fn (value) (decode-map-as value 'String)
+                    , :color $ decode-optional-field fields :color $ fn (value) (decode-map-as value 'String)
           :examples $ []
           :schema $ quote $ Fn (Map Tag DataValue) (-> ClientView)
           :tests $ [] $ %{} 'TestEntry (:name |guest-and-account-wire-fields)
@@ -1709,20 +1689,14 @@
                   .unwrap $ get fields :id
                   , 'Number
                 , :user-id
-                  decode-optional-field fields :user-id $ fn (value)
-                    fn-type $ Fn DataValue $ -> String
-                    decode-map-as value 'String
+                  decode-optional-field fields :user-id $ fn (value) (decode-map-as value 'String)
                   , :nickname
-                    decode-optional-field fields :nickname $ fn (value)
-                      fn-type $ Fn DataValue $ -> String
-                      decode-map-as value 'String
+                    decode-optional-field fields :nickname $ fn (value) (decode-map-as value 'String)
                     , :router
                       decode-nullable-field fields :router $ fn (value)
-                        fn-type $ Fn DataValue $ -> (Map Tag DataValue)
                         decode-map-as value $ Map Tag app.schema/DataValue
                       , :messages
                         decode-nullable-field fields :messages $ fn (value)
-                          fn-type $ Fn DataValue $ -> (Map String DataValue)
                           decode-map-as value $ Map String app.schema/DataValue
                         , :extra $ -> fields (dissoc :id) (dissoc :user-id) (dissoc :nickname) (dissoc :router) (dissoc :messages)
           :examples $ []
@@ -1755,9 +1729,7 @@
                       .unwrap $ get fields :time
                       , 'Number
                     , :mode
-                      decode-optional-field fields :mode $ fn (v)
-                        fn-type $ Fn DataValue $ -> Tag
-                        decode-map-as v 'Tag
+                      decode-optional-field fields :mode $ fn (v) (decode-map-as v 'Tag)
                       , :extra $ -> fields (dissoc :id) (dissoc :text) (dissoc :time) (dissoc :mode)
           :examples $ []
           :schema $ quote $ Fn Input (-> Task) (:generics Input)
@@ -1815,13 +1787,9 @@
                       .unwrap $ get fields :password
                       , 'String
                     , :nickname
-                      decode-optional-field fields :nickname $ fn (value)
-                        fn-type $ Fn DataValue $ -> String
-                        decode-map-as value 'String
+                      decode-optional-field fields :nickname $ fn (value) (decode-map-as value 'String)
                       , :avatar
-                        decode-optional-field fields :avatar $ fn (value)
-                          fn-type $ Fn DataValue $ -> String
-                          decode-map-as value 'String
+                        decode-optional-field fields :avatar $ fn (value) (decode-map-as value 'String)
                         , :working-tasks (decode-nullable-field task-fields :working-tasks decode-tasks) :pending-tasks (decode-nullable-field task-fields :pending-tasks decode-tasks) :done-tasks (decode-nullable-field task-fields :done-tasks decode-tasks) :extra $ -> fields (dissoc :id) (dissoc :name) (dissoc :password) (dissoc :nickname) (dissoc :avatar) (dissoc :working-tasks) (dissoc :pending-tasks) (dissoc :done-tasks)
           :examples $ []
           :schema $ quote $ Fn Input (-> User) (:generics Input)
@@ -1899,8 +1867,6 @@
                 let
                     init $ assert-type ({}) (Map DataValue DataValue)
                   foldl (.to-list entries) init $ fn (acc pair)
-                    fn-type $ Fn (Map DataValue DataValue) (Tuple EdnValue EdnValue)
-                      -> $ Map DataValue DataValue
                     assoc acc
                       edn->data-value $ nth pair 0
                       edn->data-value $ nth pair 1
@@ -1913,8 +1879,6 @@
                 let
                     init $ assert-type ({}) (Map Tag DataValue)
                   foldl (.to-list entries) init $ fn (acc pair)
-                    fn-type $ Fn (Map Tag DataValue) (Tuple EdnValue EdnValue)
-                      -> $ Map Tag DataValue
                     match (nth pair 0)
                       (:tag t)
                         assoc acc (to-tag t)
@@ -1947,8 +1911,6 @@
                         let
                             init $ assert-type ({}) (Map String DataValue)
                           foldl (.to-list entries) init $ fn (acc pair)
-                            fn-type $ Fn (Map String DataValue) (Tuple EdnValue EdnValue)
-                              -> $ Map String DataValue
                             match (nth pair 0)
                               (:string s)
                                 assoc acc s $ edn->data-value $ nth pair 1
@@ -2208,7 +2170,6 @@
                 let
                     init $ assert-type ({}) (Map DataValue DataValue)
                   foldl entries init $ fn (acc entry)
-                    fn-type $ Fn (Map DataValue DataValue) recollect.edn-diff/TwigEntry $ -> (Map DataValue DataValue)
                     assoc acc
                       twig-key->data-value $ :key entry
                       twig-val->data-value $ :val entry
@@ -2221,7 +2182,6 @@
                 let
                     init $ assert-type ({}) (Map Tag DataValue)
                   foldl entries init $ fn (acc entry)
-                    fn-type $ Fn (Map Tag DataValue) recollect.edn-diff/TwigEntry $ -> (Map Tag DataValue)
                     match (:key entry)
                       (:tag t)
                         assoc acc (to-tag t)
@@ -2444,7 +2404,6 @@
             wss-serve!
               {} $ :port port
               fn (event)
-                fn-type $ Fn wss.core/WssEvent $ -> Unit
                 match event
                   (:connect sid)
                     do
@@ -2475,7 +2434,6 @@
             let
                 reel-length $ .len $ :records reel
               wss-each! $ fn (sid)
-                fn-type $ Fn Number $ -> Unit
                 let
                     db $ :db reel
                     session $ get (:sessions db) sid
@@ -2542,9 +2500,7 @@
                       let
                           user $ .unwrap $ get (:users db) uid
                           router $ :router session
-                          route $ schema/decode-optional-field router :name $ fn (value)
-                            fn-type $ Fn schema/DataValue $ -> Tag
-                            decode-map-as value 'Tag
+                          route $ schema/decode-optional-field router :name $ fn (value) (decode-map-as value 'Tag)
                           route-data $ match route
                             (:none)
                               assert-type ({}) schema/DataValue
@@ -2561,9 +2517,7 @@
                                   , schema/DataValue
                                 :done $ assert-type
                                   twig-done-tasks (:done-tasks user)
-                                    schema/decode-optional-field router :data $ fn (value)
-                                      fn-type $ Fn schema/DataValue $ -> String
-                                      decode-map-as value String
+                                    schema/decode-optional-field router :data $ fn (value) (decode-map-as value String)
                                   , schema/DataValue
                                 _ $ assert-type ({}) schema/DataValue
                         merge base-data $ assert-type
