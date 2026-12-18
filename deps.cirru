@@ -1,5 +1,5 @@
 
-{} (:calcit-version |0.66.0)
+{} (:calcit-version |0.67.0)
   :version |0.1.1
   :dependencies $ {} (|Cumulo/cumulo-reel.calcit |0.4.5)
     |Cumulo/cumulo-util.calcit |0.0.73
