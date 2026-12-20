@@ -140,7 +140,7 @@
                   .some? $ js-nullish->option client-errors
                   .some? $ js-nullish->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
-                do (show-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
+                do (show-hud! |inactive |) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -473,7 +473,8 @@
                   div ({})
                     button
                       {} (:class-name css/button)
-                        :on-click $ fn (e d!) (d! :task/clear-done nil)
+                        :on-click $ fn (e d!)
+                          d! $ app.schema/UiOp :task/clear-done
                       <> |Clear
                 space-y 240
           :examples $ []
@@ -707,7 +708,7 @@
                           js/window.open $ first-match (:text task) url-pattern
                           d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
                         :close $ d! $ app.schema/UiOp :states cursor (app.schema/task-card-state->value new-state)
-                        _ nil
+                        _ &unit
                     , &unit
                 .render remove-plugin
                 .render update-plugin
@@ -963,7 +964,7 @@
                   :style $ {} (:font-size 32) (:font-weight 100)
                 <> $ str "|Hello! " $ match display-name
                   (:some value) value
-                  (:none) (str nil)
+                  (:none) |
               space-y 16
               div
                 {} $ :class-name css/row
