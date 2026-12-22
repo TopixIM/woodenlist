@@ -1311,6 +1311,7 @@
         'TaskWireValue $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion TaskWireValue String Tag Number
           :examples $ []
+          :schema $ quote UnionDef
         'UiOp $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum UiOp
             :states (List app.schema/StateKey) respo.schema/StateValue
@@ -2399,7 +2400,7 @@
               sync-clients! @*reader-reel
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :state)
         'run-server! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn run-server! (port)
             wss-serve!
@@ -2448,7 +2449,7 @@
                   , &unit
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (cumulo-reel.core/ReelState schema/Database) (-> Unit) (:features :state)
+          :schema $ quote $ Fn (cumulo-reel.core/ReelState schema/Database) (-> Unit) (:features :io :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.server
           :require (app.schema :as schema)
@@ -2537,6 +2538,7 @@
           :examples $ []
           :schema $ quote $ Fn schema/Database (Option schema/Session) Number
             -> $ Map Tag schema/DataValue
+            :features :io
         'twig-done-tasks $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn twig-done-tasks (done-tasks year-month)
             let
