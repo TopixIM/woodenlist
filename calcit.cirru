@@ -3,11 +3,11 @@
   :about "|Machine-generated snapshot. Do not edit directly — changes will be overwritten. Use `calcit query` to inspect and `calcit edit`/`calcit tree` to modify. Run `calcit docs agents --contract` before mutations; use `--full` for first orientation or changed contract digest. Manual edits must follow format and schema conventions, then run `calcit edit format`."
   :package |app
   :entries $ {}
-    :default $ {} (:init-fn 'app.client/main!) (:mode :js) (:reload-fn 'app.client/reload!) (:target :browser)
-      :modules $ [] |respo.calcit/ |recollect/ |respo-ui.calcit/ |ws-edn.calcit/ |cumulo-util.calcit/ |respo-message.calcit/ |cumulo-reel.calcit/ |respo-feather.calcit/ |alerts.calcit/ |respo-markdown.calcit/
+    :default $ {} (:init-fn 'app.client/main!) (:reload-fn 'app.client/reload!) (:target :browser)
+      :modules $ []
       :type-slots $ {} $ :dispatch-op 'app.schema/UiOp
-    :server $ {} (:init-fn 'app.server/main!) (:mode :native) (:reload-fn 'app.server/reload!) (:target :native)
-      :modules $ [] |recollect/ |cumulo-util.calcit/ |cumulo-reel.calcit/ |calcit-wss/ |calcit.std/
+    :server $ {} (:init-fn 'app.server/main!) (:reload-fn 'app.server/reload!) (:target :native)
+      :modules $ []
       :type-slots $ {} $ :dispatch-op 'app.schema/UiOp
   :files $ {}
     'app.client $ %{} 'FileEntry
@@ -322,14 +322,14 @@
                   :inner-text $ :text task
                 if editing?
                   Some $ comp-icon :trash
-                    &{} :font-size 14 :color (hsl 0 0 50) :cursor :pointer
+                    &{} :size 14 :color (hsl 0 0 50) :style $ &{} :cursor :pointer
                     fn (e d!)
                       fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :js-ffi :state
                       .show remove-plugin d! $ fn ()
-                        fn-type $ Fn $ -> Unit
+                        fn-type $ Fn (-> Unit) (:features :io :state)
                         d! $ app.schema/UiOp :task/remove-done $ :id task
                         , &unit
                       , &unit
@@ -520,7 +520,7 @@
                     {} (:font-size 24) (:font-family ui/font-fancy) (:font-weight 100)
                   space-x 16
                   comp-icon :plus
-                    &{} :font-size 14 :color (hsl 0 0 50) :cursor :ponter
+                    &{} :size 14 :color (hsl 0 0 50) :style $ &{} :cursor :pointer
                     fn (e d!)
                       fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op (-> Unit) (:features :io :state)
@@ -669,7 +669,7 @@
                         :remove $ do
                           d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
                           .show remove-plugin d! $ fn ()
-                            fn-type $ Fn $ -> Unit
+                            fn-type $ Fn (-> Unit) (:features :io :state)
                             d! $ app.schema/UiOp :task/remove-working $ :id task
                             , &unit
                         :touch $ do
