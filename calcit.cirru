@@ -500,7 +500,8 @@
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
         'RegExpMatchHost $ %{} 'CodeEntry
-          :code $ quote $ deftrait RegExpMatchHost (:0 'String)
+          :code $ quote $ deftrait RegExpMatchHost
+            .at $ Fn app.comp.home/RegExpMatchHost Number $ -> String
           :ffi $ {} (:backend :js) (:kind :external-object)
           :schema $ quote Trait
         'comp-home $ %{} 'CodeEntry
@@ -526,7 +527,7 @@
                         -> Unit
                         :features :io :js-ffi :state
                       .show create-plugin d! $ fn (result)
-                        fn-type $ Fn String $ -> Unit
+                        fn-type $ Fn String (-> Unit) (:features :io :state)
                         when
                           not $ .blank? result
                           d! $ app.schema/UiOp :task/create result
@@ -658,7 +659,7 @@
                         :edit $ do
                           d! $ app.schema/UiOp :states cursor $ app.schema/task-card-state->value new-state
                           .show update-plugin d! $ fn (text)
-                            fn-type $ Fn String $ -> Unit
+                            fn-type $ Fn String (-> Unit) (:features :io :state)
                             d! $ app.schema/UiOp :task/update-text $ {}
                               :id $ :id task
                               :text text
@@ -694,7 +695,7 @@
             let
                 result $ .exec pattern text
               match (js-nullish->option result)
-                (:some matched) (.-0 matched)
+                (:some matched) (.at matched 0)
                 (:none) |
           :schema $ quote $ Fn String RegExpHost (-> String) (:features :js-ffi)
         'http-pattern $ %{} 'CodeEntry
@@ -706,14 +707,15 @@
           :schema $ quote $ Fn String (-> RegExpHost) (:features :js-ffi)
         'menu-selection $ %{} 'CodeEntry
           :code $ quote $ defn menu-selection (item)
-            if (enum? item)
-              match item
-                (:item value _)
-                  match (try-decode-map-as value Tag)
-                    (:ok tag) tag
-                    (:err _) :unselected
-                _ :close
-              , :close
+            match (try-decode-map-as item MenuPayload)
+              (:ok payload)
+                match payload
+                  (:item value _)
+                    match (try-decode-map-as value Tag)
+                      (:ok tag) tag
+                      (:err _) :unselected
+                  (:close) :close
+              (:err _) :close
           :schema $ quote $ Fn Input (-> Tag) (:generics Input) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |modal-menu-payload)
             :code $ quote $ do
@@ -861,15 +863,17 @@
                       fn-type $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op $ -> Unit
                         -> Unit
-                        :features :js-ffi
-                      .show update-plugin d! $ fn (result)
-                        fn-type $ Fn String $ -> Unit
-                        d! $ app.schema/UiOp :task/update-text $ {}
-                          :id $ :id task
-                          :text result
-                          :group :pending-tasks
-                          :time $ unix-time-ms
-                        , &unit
+                        :features :io :js-ffi :state
+                      let
+                          now $ unix-time-ms
+                        .show update-plugin d! $ fn (result)
+                          fn-type $ Fn String $ -> Unit
+                          d! $ app.schema/UiOp :task/update-text $ {}
+                            :id $ :id task
+                            :text result
+                            :group :pending-tasks
+                            :time now
+                          , &unit
                       , &unit
                 space-x 16
                 div
@@ -1412,18 +1416,20 @@
             :tags $ #{} :unit
         'decode-credentials $ %{} 'CodeEntry
           :code $ quote $ defn decode-credentials (raw)
-            if (list? raw)
-              let
-                  values $ decode-map-as raw $ List String
-                if
-                  not= 2 $ .len values
-                  raise |Expected-two-credential-strings
-                Credentials :username
-                  .unwrap $ nth values 0
-                  , :password $ .unwrap $ nth values 1
-              match (try-struct->map raw)
-                (:some m) (decode-map-as m 'app.schema/Credentials)
-                (:none) (decode-map-as raw 'app.schema/Credentials)
+            match
+              try-decode-map-as raw $ List String
+              (:ok values)
+                do
+                  if
+                    not= 2 $ .len values
+                    raise |Expected-two-credential-strings
+                  Credentials :username
+                    .unwrap $ nth values 0
+                    , :password $ .unwrap $ nth values 1
+              (:err _)
+                match (try-struct->map raw)
+                  (:some m) (decode-map-as m 'app.schema/Credentials)
+                  (:none) (decode-map-as raw 'app.schema/Credentials)
           :schema $ quote $ Fn Input (-> Credentials) (:generics Input) (:open :decode)
         'decode-database $ %{} 'CodeEntry
           :code $ quote $ defn decode-database (raw)
@@ -1533,59 +1539,6 @@
             Fn Field $ -> T
             -> $ Option T
             :generics Field T
-        'decode-server-input $ %{} 'CodeEntry
-          :code $ quote $ defn decode-server-input (raw)
-            if (enum? raw)
-              match raw
-                (:session/connect)
-                  Some $ ServerOp :session/connect
-                (:session/disconnect)
-                  Some $ ServerOp :session/disconnect
-                (:session/remove-message value)
-                  Some $ ServerOp :session/remove-message $ if (string? value) (decode-map-as value 'String)
-                    decode-map-as
-                      .unwrap $ get
-                        decode-map-as value $ Map Tag Dynamic
-                        , :id
-                      , 'String
-                (:user/log-in value)
-                  Some $ ServerOp :user/log-in $ decode-credentials value
-                (:user/sign-up value)
-                  Some $ ServerOp :user/sign-up $ decode-credentials value
-                (:user/log-out)
-                  Some $ ServerOp :user/log-out
-                (:router/change value)
-                  Some $ ServerOp :router/change $ decode-map-as value (Map Tag app.schema/DataValue)
-                (:task/create value)
-                  Some $ ServerOp :task/create $ decode-map-as value 'String
-                (:task/move-task value)
-                  Some $ ServerOp :task/move-task $ decode-move-task value
-                (:task/update-text value)
-                  Some $ ServerOp :task/update-text $ decode-edit-task value
-                (:task/remove-working value)
-                  Some $ ServerOp :task/remove-working $ decode-map-as value 'String
-                (:task/remove-done value)
-                  Some $ ServerOp :task/remove-done $ decode-map-as value 'String
-                (:task/clear-done value)
-                  Some $ ServerOp :task/clear-done
-                (:task/clear-done)
-                  Some $ ServerOp :task/clear-done
-                (:task/touch-working value)
-                  Some $ ServerOp :task/touch-working $ decode-map-as value 'String
-                (:reel/reset)
-                  Some $ ServerOp :reel/reset
-                (:reel/merge)
-                  Some $ ServerOp :reel/merge
-                (:effect/persist)
-                  Some $ ServerEffect :persist
-                (:effect/ping)
-                  Some $ ServerEffect :ping
-                _ None
-              , None
-          :schema $ quote $ Fn Input
-            -> $ Option ServerInput
-            :generics Input
-            :open :decode
         'decode-session $ %{} 'CodeEntry
           :code $ quote $ defn decode-session (raw)
             let
@@ -1647,12 +1600,14 @@
             :tags $ #{} :unit
         'decode-task-group $ %{} 'CodeEntry
           :code $ quote $ defn decode-task-group (raw)
-            if (enum? raw) (decode-map-as raw TaskGroup)
-              match (decode-map-as raw 'Tag)
-                :working-tasks $ TaskGroup :working
-                :pending-tasks $ TaskGroup :pending
-                :done-tasks $ TaskGroup :done
-                _ $ raise |Unknown-task-group
+            match (try-decode-map-as raw TaskGroup)
+              (:ok group) group
+              (:err _)
+                match (decode-map-as raw 'Tag)
+                  :working-tasks $ TaskGroup :working
+                  :pending-tasks $ TaskGroup :pending
+                  :done-tasks $ TaskGroup :done
+                  _ $ raise |Unknown-task-group
           :schema $ quote $ Fn Input (-> TaskGroup) (:generics Input) (:open :decode)
         'decode-tasks $ %{} 'CodeEntry
           :code $ quote $ defn decode-tasks (raw)
@@ -2493,16 +2448,18 @@
               :code $ quote $ let
                   base $ app.schema/decode-database app.schema/database
                   initial $ assert-type (cumulo-reel.core/init-typed-reel base) (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String)
+                  apply-op $ fn (reel action id time)
+                    fn-type $ Fn (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String) app.schema/ServerOp String Number $ -> (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String)
+                    cumulo-reel.core/reel-reducer-pure reel updater (cumulo-reel.core/ReelOp :domain action) 1 id time true
                   step $ fn (reel op id time)
-                    fn-type $ Fn (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String) WireOp String Number (:generics WireOp)
-                      -> $ cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String
-                    cumulo-reel.core/reel-reducer-pure reel updater
-                      cumulo-reel.core/ReelOp :domain $ match
-                        .unwrap $ app.schema/decode-server-input op
+                    fn-type $ Fn (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String) app.schema/UiOp String Number $ -> (cumulo-reel.core/TypedReelState app.schema/Database app.schema/ServerOp Number String)
+                    apply-op reel
+                      match
+                        .unwrap $ app.schema/parse-server-input $ format-cirru-edn (app.schema/ui-op-to-wire op)
                         (app.schema/ServerOp action) action
                         _ $ raise "|Expected a recordable operation"
-                      , 1 id time true
-                  connected $ step initial (app.schema/ServerOp :session/connect) |connect 0
+                      , id time
+                  connected $ apply-op initial (app.schema/ServerOp :session/connect) |connect 0
                   signed-up $ step connected
                     app.schema/UiOp :user/sign-up $ [] "|用户🐈" |synthetic-password
                     , |u1 1
