@@ -1260,10 +1260,7 @@
           :tests $ [] $ %{} 'TestEntry (:name |ui-wire-roundtrip)
             :code $ quote $ let
                 creds $ [] |alice |secret
-                move $ {} (:id |task-1) (:from :working-tasks) (:to :done-tasks)
-                edit $ {} (:id |task-1) (:text |updated) (:group :working-tasks) (:time 1234)
                 msg $ {} $ :id |message-1
-                route $ {} (:name :done) (:data |2026-11)
               assert=
                 format-cirru-edn $ [] :task/create |hello
                 format-cirru-edn $ ui-op-to-wire $ UiOp :task/create |hello
@@ -1271,17 +1268,20 @@
                 format-cirru-edn $ [] :user/log-in creds
                 format-cirru-edn $ ui-op-to-wire $ UiOp :user/log-in creds
               assert=
-                format-cirru-edn $ [] :task/move-task move
-                format-cirru-edn $ ui-op-to-wire $ UiOp :task/move-task move
+                format-cirru-edn $ [] :task/move-task $ {} (:id |task-1) (:from :working-tasks) (:to :done-tasks)
+                format-cirru-edn $ ui-op-to-wire $ UiOp :task/move-task
+                  {} (:id |task-1) (:from :working-tasks) (:to :done-tasks)
               assert=
-                format-cirru-edn $ [] :task/update-text edit
-                format-cirru-edn $ ui-op-to-wire $ UiOp :task/update-text edit
+                format-cirru-edn $ [] :task/update-text $ {} (:id |task-1) (:text |updated) (:group :working-tasks) (:time 1234)
+                format-cirru-edn $ ui-op-to-wire $ UiOp :task/update-text
+                  {} (:id |task-1) (:text |updated) (:group :working-tasks) (:time 1234)
               assert=
                 format-cirru-edn $ [] :session/remove-message msg
                 format-cirru-edn $ ui-op-to-wire $ UiOp :session/remove-message msg
               assert=
-                format-cirru-edn $ [] :router/change route
-                format-cirru-edn $ ui-op-to-wire $ UiOp :router/change route
+                format-cirru-edn $ [] :router/change $ {} (:name :done) (:data |2026-11)
+                format-cirru-edn $ ui-op-to-wire $ UiOp :router/change
+                  {} (:name :done) (:data |2026-11)
               assert=
                 Some $ ServerOp :task/create |hello
                 parse-server-input $ format-cirru-edn $ ui-op-to-wire (UiOp :task/create |hello)
