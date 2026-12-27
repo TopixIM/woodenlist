@@ -2856,6 +2856,31 @@
           calcit.web.auth :refer $ hex->buffer
     'app.wasi.db $ %{} 'FileEntry
       :defs $ {}
+        'db-count-done-tasks $ %{} 'CodeEntry $ :code
+          quote $ defn db-count-done-tasks (backend req-id owner)
+            fn-type $ Fn UnidBackend String String
+              -> $ Result Number UnidError
+              :features :io
+            let
+                q $ with-param
+                  query-request (str req-id |-count-done-tasks) "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count id }"
+                  , |owner $ unid-text owner
+              let?
+                  resp $ execute-backend backend q
+                match
+                  .first $ :rows resp
+                  (:none) (Result :ok 0)
+                  (:some row)
+                    match (row-safe-int row |done_count)
+                      (:ok n) (Result :ok n)
+                      (:err _)
+                        match (decode-opt-int-col row |done_count)
+                          (:err msg)
+                            Result :err $ decode-err msg
+                          (:ok cnt-opt)
+                            match cnt-opt
+                              (:none) (Result :ok 0)
+                              (:some n) (Result :ok n)
         'db-create-task $ %{} 'CodeEntry $ :code
           quote $ defn db-create-task (backend req-id owner text group-name now-ms)
             fn-type $ Fn UnidBackend String String String String Number
@@ -2966,6 +2991,20 @@
                         (:err msg)
                           Result :err $ decode-err msg
                         (:ok saved-user) (Result :ok saved-user)
+        'db-list-done-tasks $ %{} 'CodeEntry $ :code
+          quote $ defn db-list-done-tasks (backend req-id owner)
+            fn-type $ Fn UnidBackend String String
+              -> $ Result (List TaskRecord) UnidError
+              :features :io
+            let
+                q $ with-param
+                  query-request (str req-id |-list-done-tasks) "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\nsort -updated_at_ms"
+                  , |owner $ unid-text owner
+              let?
+                  resp $ execute-backend backend q
+                decode-task-rows-loop (:rows resp) 0
+                  .len $ :rows resp
+                  []
         'db-list-tasks $ %{} 'CodeEntry $ :code
           quote $ defn db-list-tasks (backend req-id owner)
             fn-type $ Fn UnidBackend String String
@@ -2973,7 +3012,7 @@
               :features :io
             let
                 q $ with-param
-                  query-request (str req-id |-list-tasks) "|from tasks\nfilter owner_username == $owner\nsort sort_order"
+                  query-request (str req-id |-list-tasks) "|from tasks\nfilter owner_username == $owner && group_name != \"done\"\nsort sort_order"
                   , |owner $ unid-text owner
               let?
                   resp $ execute-backend backend q
@@ -3071,7 +3110,7 @@
           unionid.client :refer $ UnidBackend execute-backend health-backend wasi-backend
           unionid.protocol :refer $ HealthStatus UnidError query-request unid-error with-param with-params
           unionid.wasi :refer $ default-client-config with-bearer-token
-          unionid.wire :refer $ UnidValue unid-int unid-text
+          unionid.wire :refer $ UnidValue row-safe-int unid-int unid-text
     'app.wasi.domain $ %{} 'FileEntry
       :defs $ {}
         'AuthUser $ %{} 'CodeEntry
@@ -3356,6 +3395,7 @@
                     Route :method (HttpMethod :get) :pattern |/api/auth/me :handler $ make-me-handler backend
                     Route :method (HttpMethod :post) :pattern |/api/auth/qr-token :handler $ make-qr-token-handler cfg
                     Route :method (HttpMethod :get) :pattern |/api/tasks :handler $ make-list-tasks-handler backend
+                    Route :method (HttpMethod :get) :pattern |/api/tasks/done :handler $ make-list-done-tasks-handler backend
                     Route :method (HttpMethod :post) :pattern |/api/tasks :handler $ make-create-task-handler backend
                     Route :method (HttpMethod :put) :pattern |/api/tasks/:id :handler $ make-update-task-handler backend
                     Route :method (HttpMethod :delete) :pattern |/api/tasks/:id :handler $ make-delete-task-handler backend
@@ -3404,63 +3444,6 @@
                   assert= (assert-type 403 UInt16) (:status resp-closed)
                   assert= (assert-type 403 UInt16) (:status resp-wrong)
                   assert= (assert-type 201 UInt16) (:status resp-ok)
-              :tags $ #{} :io
-            %{} 'TestEntry (:name |strict-two-user-task-isolation)
-              :code $ quote $ let
-                  cfg $ .unwrap $ app.wasi.config/build-app-config (Some |dev) None None None (Some |WOOD-KEY)
-                  now-ms $ floor $ unix-time-ms
-                  p-alice $ calcit.web.auth/AuthPrincipal :subject |alice :roles ([] |user) :issued-at-ms now-ms :expires-at-ms (+ now-ms 3600000) :session-id |sess-a
-                  p-bob $ calcit.web.auth/AuthPrincipal :subject |bob :roles ([] |user) :issued-at-ms now-ms :expires-at-ms (+ now-ms 3600000) :session-id |sess-b
-                  tok-a $ .unwrap $ calcit.web.auth/sign-jwt-hs256 (:jwt-secret cfg) p-alice
-                  tok-b $ .unwrap $ calcit.web.auth/sign-jwt-hs256 (:jwt-secret cfg) p-bob
-                  alice-task-row $ {}
-                    |id $ unionid.wire/unid-int 10
-                    |owner_username $ unionid.wire/unid-text |alice
-                    |text $ unionid.wire/unid-text "|Alice Private Task"
-                    |group_name $ unionid.wire/unid-text |working
-                    |sort_order $ unionid.wire/unid-int now-ms
-                    |created_at_ms $ unionid.wire/unid-int now-ms
-                    |updated_at_ms $ unionid.wire/unid-int now-ms
-                  alice-store $ -> (unionid.mock/empty-mock-store)
-                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner\nsort sort_order" ([]) ([] alice-task-row)
-                  bob-empty-store $ -> (unionid.mock/empty-mock-store)
-                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner\nsort sort_order" ([]) ([])
-                    unionid.mock/with-mock-rows "|from tasks\nfilter id == $id && owner_username == $owner\ntake 1" ([]) ([])
-                    unionid.mock/with-mock-rows "|delete tasks\nfilter id == $id && owner_username == $owner\nreturning" ([]) ([])
-                  alice-backend $ unionid.client/mock-backend alice-store
-                  bob-backend $ unionid.client/mock-backend bob-empty-store
-                  mk-auth-req $ fn (method path tok body)
-                    fn-type $ Fn HttpMethod String String HttpBody $ -> HttpRequest
-                    HttpRequest :method method :path path :headers
-                      []
-                        calcit.web.http/make-header |authorization $ str "|Bearer " tok
-                        calcit.web.http/make-header |content-type |application/json
-                      , :body body
-                  resp-a-list $ .unwrap $ app.wasi.http/handle-request-with-backend cfg alice-backend
-                    mk-auth-req (HttpMethod :get) |/api/tasks tok-a $ HttpBody :empty
-                  resp-b-list $ .unwrap $ app.wasi.http/handle-request-with-backend cfg bob-backend
-                    mk-auth-req (HttpMethod :get) |/api/tasks tok-b $ HttpBody :empty
-                  upd-body $ .to-json $ JsonValue :object
-                    {} $ |group_name $ JsonValue :string |done
-                  resp-b-upd $ .unwrap $ app.wasi.http/handle-request-with-backend cfg bob-backend
-                    mk-auth-req (HttpMethod :put) |/api/tasks/10 tok-b $ HttpBody :text upd-body
-                  resp-b-del $ .unwrap $ app.wasi.http/handle-request-with-backend cfg bob-backend
-                    mk-auth-req (HttpMethod :delete) |/api/tasks/10 tok-b $ HttpBody :empty
-                  resp-unauth $ .unwrap $ app.wasi.http/handle-request-with-backend cfg alice-backend
-                    HttpRequest :method (HttpMethod :get) :path |/api/tasks :headers ([]) :body $ HttpBody :empty
-                assert= (assert-type 200 UInt16) (:status resp-a-list)
-                assert= (assert-type 200 UInt16) (:status resp-b-list)
-                assert= (assert-type 404 UInt16) (:status resp-b-upd)
-                assert= (assert-type 404 UInt16) (:status resp-b-del)
-                assert= (assert-type 401 UInt16) (:status resp-unauth)
-                match (:body resp-a-list)
-                  (:text s)
-                    assert= true $ .includes? s "|Alice Private Task"
-                  _ $ raise "|expected text body for alice list"
-                match (:body resp-b-list)
-                  (:text s)
-                    assert= false $ .includes? s "|Alice Private Task"
-                  _ $ raise "|expected text body for bob list"
               :tags $ #{} :io
             %{} 'TestEntry (:name |qr-login-token-issue-and-exchange)
               :code $ quote $ let
@@ -3516,6 +3499,167 @@
                         assert= true $ .includes? s "|\"token\":"
                     _ $ raise "|expected text body for qr-exchange"
               :tags $ #{} :io
+            %{} 'TestEntry (:name |strict-two-user-task-isolation)
+              :code $ quote $ let
+                  cfg $ .unwrap $ app.wasi.config/build-app-config (Some |dev) None None None (Some |WOOD-KEY)
+                  now-ms $ floor $ unix-time-ms
+                  p-alice $ calcit.web.auth/AuthPrincipal :subject |alice :roles ([] |user) :issued-at-ms now-ms :expires-at-ms (+ now-ms 3600000) :session-id |sess-a
+                  p-bob $ calcit.web.auth/AuthPrincipal :subject |bob :roles ([] |user) :issued-at-ms now-ms :expires-at-ms (+ now-ms 3600000) :session-id |sess-b
+                  tok-a $ .unwrap $ calcit.web.auth/sign-jwt-hs256 (:jwt-secret cfg) p-alice
+                  tok-b $ .unwrap $ calcit.web.auth/sign-jwt-hs256 (:jwt-secret cfg) p-bob
+                  alice-task-row $ {}
+                    |id $ unionid.wire/unid-int 10
+                    |owner_username $ unionid.wire/unid-text |alice
+                    |text $ unionid.wire/unid-text "|Alice Private Task"
+                    |group_name $ unionid.wire/unid-text |working
+                    |sort_order $ unionid.wire/unid-int now-ms
+                    |created_at_ms $ unionid.wire/unid-int now-ms
+                    |updated_at_ms $ unionid.wire/unid-int now-ms
+                  alice-pending-row $ {}
+                    |id $ unionid.wire/unid-int 11
+                    |owner_username $ unionid.wire/unid-text |alice
+                    |text $ unionid.wire/unid-text "|Alice Pending Task"
+                    |group_name $ unionid.wire/unid-text |pending
+                    |sort_order $ unionid.wire/unid-int $ + now-ms 1
+                    |created_at_ms $ unionid.wire/unid-int now-ms
+                    |updated_at_ms $ unionid.wire/unid-int now-ms
+                  alice-done-cnt-row $ {} $ |done_count (unionid.wire/unid-int 42)
+                  alice-store $ -> (unionid.mock/empty-mock-store)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name != \"done\"\nsort sort_order" ([]) ([] alice-task-row alice-pending-row)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count id }" ([]) ([] alice-done-cnt-row)
+                  bob-empty-store $ -> (unionid.mock/empty-mock-store)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name != \"done\"\nsort sort_order" ([]) ([])
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count id }" ([]) ([])
+                    unionid.mock/with-mock-rows "|from tasks\nfilter id == $id && owner_username == $owner\ntake 1" ([]) ([])
+                    unionid.mock/with-mock-rows "|delete tasks\nfilter id == $id && owner_username == $owner\nreturning" ([]) ([])
+                  alice-backend $ unionid.client/mock-backend alice-store
+                  bob-backend $ unionid.client/mock-backend bob-empty-store
+                  mk-auth-req $ fn (method path tok body)
+                    fn-type $ Fn HttpMethod String String HttpBody $ -> HttpRequest
+                    HttpRequest :method method :path path :headers
+                      []
+                        calcit.web.http/make-header |authorization $ str "|Bearer " tok
+                        calcit.web.http/make-header |content-type |application/json
+                      , :body body
+                  resp-a-list $ .unwrap $ app.wasi.http/handle-request-with-backend cfg alice-backend
+                    mk-auth-req (HttpMethod :get) |/api/tasks tok-a $ HttpBody :empty
+                  resp-b-list $ .unwrap $ app.wasi.http/handle-request-with-backend cfg bob-backend
+                    mk-auth-req (HttpMethod :get) |/api/tasks tok-b $ HttpBody :empty
+                  upd-body $ .to-json $ JsonValue :object
+                    {} $ |group_name $ JsonValue :string |done
+                  resp-b-upd $ .unwrap $ app.wasi.http/handle-request-with-backend cfg bob-backend
+                    mk-auth-req (HttpMethod :put) |/api/tasks/10 tok-b $ HttpBody :text upd-body
+                  resp-b-del $ .unwrap $ app.wasi.http/handle-request-with-backend cfg bob-backend
+                    mk-auth-req (HttpMethod :delete) |/api/tasks/10 tok-b $ HttpBody :empty
+                  resp-unauth $ .unwrap $ app.wasi.http/handle-request-with-backend cfg alice-backend
+                    HttpRequest :method (HttpMethod :get) :path |/api/tasks :headers ([]) :body $ HttpBody :empty
+                assert= (assert-type 200 UInt16) (:status resp-a-list)
+                assert= (assert-type 200 UInt16) (:status resp-b-list)
+                assert= (assert-type 404 UInt16) (:status resp-b-upd)
+                assert= (assert-type 404 UInt16) (:status resp-b-del)
+                assert= (assert-type 401 UInt16) (:status resp-unauth)
+                match (:body resp-a-list)
+                  (:text s)
+                    do
+                      assert= true $ .includes? s "|Alice Private Task"
+                      assert= true $ .includes? s "|Alice Pending Task"
+                      assert= true $ .includes? s "|\"done_count\":42"
+                  _ $ raise "|expected text body for alice list"
+                match (:body resp-b-list)
+                  (:text s)
+                    do
+                      assert= false $ .includes? s "|Alice Private Task"
+                      assert= true $ .includes? s "|\"done_count\":0"
+                  _ $ raise "|expected text body for bob list"
+              :tags $ #{} :io
+            %{} 'TestEntry (:name |done-tasks-pagination-and-isolation)
+              :code $ quote $ let
+                  cfg $ .unwrap $ app.wasi.config/build-app-config (Some |dev) None None None None
+                  now-ms $ floor $ unix-time-ms
+                  p-alice $ calcit.web.auth/AuthPrincipal :subject |alice :roles ([] |user) :issued-at-ms now-ms :expires-at-ms (+ now-ms 3600000) :session-id |sess-done-a
+                  p-bob $ calcit.web.auth/AuthPrincipal :subject |bob :roles ([] |user) :issued-at-ms now-ms :expires-at-ms (+ now-ms 3600000) :session-id |sess-done-b
+                  tok-a $ .unwrap $ calcit.web.auth/sign-jwt-hs256 (:jwt-secret cfg) p-alice
+                  tok-b $ .unwrap $ calcit.web.auth/sign-jwt-hs256 (:jwt-secret cfg) p-bob
+                  mk-done-row $ fn (id txt ts)
+                    fn-type $ Fn Number String Number $ -> (Map String unionid.wire/UnidValue)
+                    {}
+                      |id $ unionid.wire/unid-int id
+                      |owner_username $ unionid.wire/unid-text |alice
+                      |text $ unionid.wire/unid-text txt
+                      |group_name $ unionid.wire/unid-text |done
+                      |sort_order $ unionid.wire/unid-int ts
+                      |created_at_ms $ unionid.wire/unid-int ts
+                      |updated_at_ms $ unionid.wire/unid-int ts
+                  d1 $ mk-done-row 101 "|Ship Alpha release" $ + now-ms 300
+                  d2 $ mk-done-row 102 "|Write Beta docs" $ + now-ms 200
+                  d3 $ mk-done-row 103 "|Fix alpha bug" $ + now-ms 100
+                  alice-store $ -> (unionid.mock/empty-mock-store)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\nsort -updated_at_ms" ([]) ([] d1 d2 d3)
+                  bob-store $ -> (unionid.mock/empty-mock-store)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\nsort -updated_at_ms" ([]) ([])
+                  alice-backend $ unionid.client/mock-backend alice-store
+                  bob-backend $ unionid.client/mock-backend bob-store
+                  mk-get $ fn (path tok)
+                    fn-type $ Fn String String $ -> HttpRequest
+                    HttpRequest :method (HttpMethod :get) :path path :headers
+                      [] $ calcit.web.http/make-header |authorization $ str "|Bearer " tok
+                      , :body $ HttpBody :empty
+                  resp-p0 $ .unwrap $ app.wasi.http/handle-request-with-backend cfg alice-backend (mk-get |/api/tasks/done?page=0&limit=2 tok-a)
+                  resp-p1 $ .unwrap $ app.wasi.http/handle-request-with-backend cfg alice-backend (mk-get |/api/tasks/done?page=1&limit=2 tok-a)
+                  resp-q $ .unwrap $ app.wasi.http/handle-request-with-backend cfg alice-backend (mk-get |/api/tasks/done?page=0&limit=2&q=ALPHA tok-a)
+                  resp-bob $ .unwrap $ app.wasi.http/handle-request-with-backend cfg bob-backend (mk-get |/api/tasks/done?page=0&limit=2 tok-b)
+                  resp-unauth $ .unwrap $ app.wasi.http/handle-request-with-backend cfg alice-backend
+                    HttpRequest :method (HttpMethod :get) :path |/api/tasks/done :headers ([]) :body $ HttpBody :empty
+                assert= (assert-type 200 UInt16) (:status resp-p0)
+                assert= (assert-type 200 UInt16) (:status resp-p1)
+                assert= (assert-type 200 UInt16) (:status resp-q)
+                assert= (assert-type 200 UInt16) (:status resp-bob)
+                assert= (assert-type 401 UInt16) (:status resp-unauth)
+                match (:body resp-p0)
+                  (:text s)
+                    do
+                      assert= true $ .includes? s "|Ship Alpha release"
+                      assert= true $ .includes? s "|Write Beta docs"
+                      assert= false $ .includes? s "|Fix alpha bug"
+                      assert= true $ .includes? s "|\"total\":3"
+                      assert= true $ .includes? s "|\"page\":0"
+                      assert= true $ .includes? s "|\"limit\":2"
+                  _ $ raise "|expected text body for page 0"
+                match (:body resp-p1)
+                  (:text s)
+                    do
+                      assert= false $ .includes? s "|Ship Alpha release"
+                      assert= true $ .includes? s "|Fix alpha bug"
+                      assert= true $ .includes? s "|\"total\":3"
+                      assert= true $ .includes? s "|\"page\":1"
+                  _ $ raise "|expected text body for page 1"
+                match (:body resp-q)
+                  (:text s)
+                    do
+                      assert= true $ .includes? s "|Ship Alpha release"
+                      assert= true $ .includes? s "|Fix alpha bug"
+                      assert= false $ .includes? s "|Write Beta docs"
+                      assert= true $ .includes? s "|\"total\":2"
+                  _ $ raise "|expected text body for search q"
+                match (:body resp-bob)
+                  (:text s)
+                    do
+                      assert= false $ .includes? s "|Ship Alpha release"
+                      assert= true $ .includes? s "|\"total\":0"
+                  _ $ raise "|expected text body for bob done list"
+              :tags $ #{} :io
+        'filter-tasks-by-query-loop $ %{} 'CodeEntry $ :code
+          quote $ defn filter-tasks-by-query-loop (tasks i n q-low acc)
+            fn-type $ Fn (List TaskRecord) Number Number String (List TaskRecord)
+              -> $ List TaskRecord
+            if (>= i n) acc $ match (.get tasks i)
+              (:none) acc
+              (:some t)
+                let
+                    matched? $ .includes?
+                      ascii-lower $ :text t
+                      , q-low
+                  recur tasks (+ i 1) n q-low $ if matched? (.append acc t) acc
         'handle-request $ %{} 'CodeEntry $ :code
           quote $ defn handle-request (req)
             fn-type $ Fn HttpRequest
@@ -3614,6 +3758,52 @@
                     |db $ JsonValue :object $ {}
                       |ok $ JsonValue :bool $ :ok st
                       |read_only $ JsonValue :bool $ :read-only st
+        'make-list-done-tasks-handler $ %{} 'CodeEntry $ :code
+          quote $ defn make-list-done-tasks-handler (backend)
+            fn-type $ Fn UnidBackend $ ->
+              Fn WebContext (-> HttpResponse) (:features :io)
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let
+                  qmap $ :query ctx
+                let?
+                    page-opt $ or-bad-request $ query-int qmap |page
+                    limit-opt $ or-bad-request $ query-int qmap |limit
+                    all-done $ unid-res (:request-id ctx)
+                      db-list-done-tasks backend (:request-id ctx) (:subject principal)
+                  let
+                      raw-page $ match page-opt
+                        (:none) 0
+                        (:some p) p
+                      page $ if (< raw-page 0) 0 raw-page
+                      raw-limit $ match limit-opt
+                        (:none) 40
+                        (:some l) l
+                      limit $ cond
+                          < raw-limit 1
+                          , 1
+                        (> raw-limit 100) 100
+                        true raw-limit
+                      q-raw $ match (query-first qmap |q)
+                        (:none) |
+                        (:some s) (.trim s "| ")
+                      q-low $ ascii-lower q-raw
+                      filtered $ if (.empty? q-low) all-done $ filter-tasks-by-query-loop all-done 0 (.len all-done) q-low ([])
+                      total $ .len filtered
+                      start-i $ * page limit
+                      end-raw $ + start-i limit
+                      end-i $ if (> end-raw total) total end-raw
+                      page-items $ if (>= start-i total) ([])
+                        slice-tasks-loop filtered start-i end-i $ []
+                    Result :ok $ ok-json $ JsonValue :object
+                      {}
+                        |ok $ JsonValue :bool true
+                        |tasks $ JsonValue :array page-items
+                        |total $ JsonValue :number total
+                        |page $ JsonValue :number page
+                        |limit $ JsonValue :number limit
         'make-list-tasks-handler $ %{} 'CodeEntry $ :code
           quote $ defn make-list-tasks-handler (backend)
             fn-type $ Fn UnidBackend $ ->
@@ -3625,10 +3815,16 @@
               let?
                   tasks $ unid-res (:request-id ctx)
                     db-list-tasks backend (:request-id ctx) (:subject principal)
-                Result :ok $ ok-json $ JsonValue :object
-                  {}
-                    |ok $ JsonValue :bool true
-                    |tasks $ JsonValue :array $ .map tasks task->json
+                let
+                    done-count $ match
+                      db-count-done-tasks backend (:request-id ctx) (:subject principal)
+                      (:ok n) n
+                      (:err _) 0
+                  Result :ok $ ok-json $ JsonValue :object
+                    {}
+                      |ok $ JsonValue :bool true
+                      |tasks $ JsonValue :array $ .map tasks task->json
+                      |done_count $ JsonValue :number done-count
         'make-login-handler $ %{} 'CodeEntry $ :code
           quote $ defn make-login-handler (cfg backend)
             fn-type $ Fn AppConfig UnidBackend $ ->
@@ -3813,6 +4009,14 @@
             CookieSpec :path |/ :max-age (Some 2592000) :http-only true :secure
               not $ :dev-mode cfg
               , :same-site $ SameSite :lax
+        'slice-tasks-loop $ %{} 'CodeEntry $ :code
+          quote $ defn slice-tasks-loop (tasks i end-i acc)
+            fn-type $ Fn (List TaskRecord) Number Number (List JsonValue)
+              -> $ List JsonValue
+            if (>= i end-i) acc $ match (.get tasks i)
+              (:none) acc
+              (:some t)
+                recur tasks (+ i 1) end-i $ .append acc $ task->json t
         'unid-res $ %{} 'CodeEntry $ :code
           quote $ defn unid-res (req-id res)
             fn-type $ Fn String (Result T UnidError)
@@ -3824,10 +4028,10 @@
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.wasi.http $ :require
           app.wasi.config :refer $ AppConfig load-app-config
-          app.wasi.db :refer $ db-create-task db-delete-task db-find-owner-task db-find-user-by-username db-health db-insert-user db-list-tasks db-update-task unid-error->api-error woodenlist-wasi-backend
-          app.wasi.domain :refer $ UserRecord normalize-username task->json user->public-json validate-group-name validate-password validate-task-text
+          app.wasi.db :refer $ db-count-done-tasks db-create-task db-delete-task db-find-owner-task db-find-user-by-username db-health db-insert-user db-list-done-tasks db-list-tasks db-update-task unid-error->api-error woodenlist-wasi-backend
+          app.wasi.domain :refer $ TaskRecord UserRecord normalize-username task->json user->public-json validate-group-name validate-password validate-task-text
           calcit.web.auth :refer $ AuthPrincipal hash-password issue-qr-login-token seal-session sign-jwt-hs256 verify-password verify-qr-login-token verify-shared-secret
-          calcit.web.http :refer $ ApiError CookieSpec SameSite clear-cookie-header created-json error-response forbidden internal-error json-opt-int json-opt-str json-req-str json-response map-err->api-error not-found ok-json option-or-err or-bad-request parse-strict-int read-json-body require-json-object set-cookie-header unauthorized with-header
+          calcit.web.http :refer $ ApiError CookieSpec SameSite ascii-lower clear-cookie-header created-json error-response forbidden internal-error json-opt-int json-opt-str json-req-str json-response map-err->api-error not-found ok-json option-or-err or-bad-request parse-strict-int query-first query-int read-json-body require-json-object set-cookie-header unauthorized with-header
           calcit.web.router :refer $ CorsConfig Route WebContext authed-handler bearer-or-cookie-auth-middleware cors-middleware result-handler route-param security-headers-middleware serve-http wrap-routes
           unionid.client :refer $ UnidBackend
           unionid.protocol :refer $ UnidError
@@ -3870,8 +4074,31 @@
               (:save-edit-task) (handle-save-edit-task!)
               (:move-task tid group-name) (handle-move-task! tid group-name)
               (:delete-task tid) (handle-delete-task! tid)
+              (:set-tab tab)
+                do
+                  reset! *store $ apply-draft-op @*store $ WebOp :set-tab tab
+                  render-app!
+                  match tab
+                    (:done)
+                      let
+                          s @*store
+                        if
+                          not $ :done-loaded? s
+                          load-done-tasks! 0 $ :done-query s
+                          , &unit
+                    _ &unit
+              (:search-done)
+                load-done-tasks! 0 $ :done-query @*store
+              (:clear-done-query) (load-done-tasks! 0 |)
+              (:set-done-page p)
+                load-done-tasks! p $ :done-query @*store
               (:refresh-all)
                 do (load-tasks!) (load-health!)
+                  let
+                      s @*store
+                    if (:done-loaded? s)
+                      load-done-tasks! (:done-page s) (:done-query s)
+                      , &unit
               _ $ do
                 reset! *store $ apply-draft-op @*store op
                 render-app!
@@ -3889,6 +4116,11 @@
                   do
                     reset! *store $ -> @*store (.assoc :editing-task-id None) (.assoc :editing-text |)
                     load-tasks!
+                    let
+                        s @*store
+                      if (:done-loaded? s)
+                        load-done-tasks! (:done-page s) (:done-query s)
+                        , &unit
               , &unit
             , &unit
         'handle-logout! $ %{} 'CodeEntry $ :code
@@ -3918,7 +4150,13 @@
                 fn-type $ Fn (Result TaskRecord String) (-> Unit) (:features :io :js-ffi :state)
                 match res
                   (:err msg) (set-error! msg)
-                  (:ok _) (load-tasks!)
+                  (:ok _)
+                    do (load-tasks!)
+                      let
+                          s @*store
+                        if (:done-loaded? s)
+                          load-done-tasks! (:done-page s) (:done-query s)
+                          , &unit
                 , &unit
             , &unit
         'handle-save-edit-task! $ %{} 'CodeEntry $ :code
@@ -3967,21 +4205,52 @@
             let
                 s @*store
                 text $ .trim (:composer-text s) "| "
+                target-group $ match (:active-tab s)
+                  (:pending) |pending
+                  _ |working
               if (.empty? text) (set-error! "|请输入任务内容")
                 do
                   reset! *store $ -> s (.assoc :busy? true) (.assoc :error-msg None) (.assoc :notice-msg None)
                   render-app!
-                  create-task! text (:composer-group s)
-                    fn (res)
-                      fn-type $ Fn (Result TaskRecord String) (-> Unit) (:features :io :js-ffi :state)
-                      match res
-                        (:err msg) (set-error! msg)
-                        (:ok _)
-                          do
-                            reset! *store $ -> @*store (.assoc :composer-text |)
-                              .assoc :notice-msg $ Some "|已添加任务"
-                            load-tasks!
-                      , &unit
+                  create-task! text target-group $ fn (res)
+                    fn-type $ Fn (Result TaskRecord String) (-> Unit) (:features :io :js-ffi :state)
+                    match res
+                      (:err msg) (set-error! msg)
+                      (:ok _)
+                        do
+                          reset! *store $ -> @*store $ .assoc :composer-text |
+                          load-tasks!
+                    , &unit
+            , &unit
+        'load-done-tasks! $ %{} 'CodeEntry $ :code
+          quote $ defn load-done-tasks! (page q)
+            fn-type $ Fn Number String (-> Unit) (:features :io :js-ffi :state)
+            let
+                lim $ :done-limit @*store
+                safe-page $ if (< page 0) 0 page
+              reset! *store $ -> @*store (.assoc :done-loading? true) (.assoc :done-page safe-page) (.assoc :done-query q) (.assoc :error-msg None)
+              render-app!
+              fetch-done-tasks! safe-page lim q $ fn (res)
+                fn-type $ Fn (Result DoneTasksPage String) (-> Unit) (:features :io :js-ffi :state)
+                match res
+                  (:err msg)
+                    do
+                      reset! *store $ -> @*store $ .assoc :done-loading? false
+                      set-error! msg
+                  (:ok page-data)
+                    let
+                        s0 $ -> @*store (.assoc :done-loading? false) (.assoc :done-loaded? true)
+                          .assoc :done-tasks $ :tasks page-data
+                          .assoc :done-total $ :total page-data
+                          .assoc :done-page $ :page page-data
+                          .assoc :done-limit $ :limit page-data
+                        s1 $ if
+                          .empty? $ .trim q "| "
+                          .assoc s0 :done-count $ :total page-data
+                          , s0
+                      reset! *store s1
+                      render-app!
+                , &unit
             , &unit
         'load-health! $ %{} 'CodeEntry $ :code
           quote $ defn load-health! ()
@@ -4000,15 +4269,14 @@
           quote $ defn load-tasks! ()
             fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
             fetch-tasks! $ fn (res)
-              fn-type $ Fn
-                Result (List TaskRecord) String
-                -> Unit
-                :features :io :js-ffi :state
+              fn-type $ Fn (Result ActiveTasksPage String) (-> Unit) (:features :io :js-ffi :state)
               match res
                 (:err msg) (set-error! msg)
-                (:ok tasks)
+                (:ok payload)
                   do
-                    reset! *store $ -> @*store (.assoc :busy? false) (.assoc :tasks tasks)
+                    reset! *store $ -> @*store (.assoc :busy? false)
+                      .assoc :tasks $ :tasks payload
+                      .assoc :done-count $ :done-count payload
                     render-app!
               , &unit
             , &unit
@@ -4057,8 +4325,8 @@
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.wasi.web $ :require
           app.wasi.domain :refer $ AuthUser HealthInfo TaskRecord
-          app.wasi.web-api :refer $ create-task! delete-task! fetch-health! fetch-me! fetch-tasks! submit-auth! submit-logout! update-task!
-          app.wasi.web-types :refer $ AppStore TabKind WebOp apply-draft-op initial-store
+          app.wasi.web-api :refer $ create-task! delete-task! fetch-done-tasks! fetch-health! fetch-me! fetch-tasks! submit-auth! submit-logout! update-task!
+          app.wasi.web-types :refer $ ActiveTasksPage AppStore DoneTasksPage TabKind WebOp apply-draft-op initial-store
           app.wasi.web-ui :refer $ comp-app
           respo.core :refer $ clear-cache! render-with!
           respo.dom :refer $ DomElement
@@ -4099,6 +4367,34 @@
                   (:err err)
                     Result :err $ :message err
                   (:ok _) (Result :ok &unit)
+        'encode-query-val $ %{} 'CodeEntry $ :code
+          quote $ defn encode-query-val (s)
+            fn-type $ Fn String $ -> String
+            -> s (.replace |% |%25) (.replace |& |%26) (.replace |= |%3D) (.replace |# |%23) (.replace |+ |%2B) (.replace |? |%3F) (.replace "| " |%20)
+        'fetch-done-tasks! $ %{} 'CodeEntry $ :code
+          quote $ defn fetch-done-tasks! (page limit q on-done!)
+            fn-type $ Fn Number Number String
+              Fn (Result DoneTasksPage String) (-> Unit) (:features :io :js-ffi :state)
+              -> Unit
+              :features :io :js-ffi :state
+            let
+                trimmed $ .trim q "| "
+                base-url $ str |/api/tasks/done?page= page |&limit= limit
+                url $ if (.empty? trimmed) base-url $ str base-url |&q= (encode-query-val trimmed)
+              ajax/get-json! url $ fn (res)
+                fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+                on-done! $ match res
+                  (:err err)
+                    Result :err $ :message err
+                  (:ok doc)
+                    let?
+                        obj $ expect-json-object doc
+                        arr $ json-req-array obj |tasks
+                        tasks $ json->tasks-loop arr 0 (.len arr) ([])
+                        total $ json-req-int obj |total
+                        p $ json-req-int obj |page
+                        lim $ json-req-int obj |limit
+                      Result :ok $ DoneTasksPage :tasks tasks :total total :page p :limit lim
         'fetch-health! $ %{} 'CodeEntry $ :code
           quote $ defn fetch-health! (on-done!)
             fn-type $ Fn
@@ -4140,10 +4436,7 @@
         'fetch-tasks! $ %{} 'CodeEntry $ :code
           quote $ defn fetch-tasks! (on-done!)
             fn-type $ Fn
-              Fn
-                Result (List TaskRecord) String
-                -> Unit
-                :features :io :js-ffi :state
+              Fn (Result ActiveTasksPage String) (-> Unit) (:features :io :js-ffi :state)
               -> Unit
               :features :io :js-ffi :state
             ajax/get-json! |/api/tasks $ fn (res)
@@ -4155,7 +4448,12 @@
                   let?
                       obj $ expect-json-object doc
                       arr $ json-req-array obj |tasks
-                    json->tasks-loop arr 0 (.len arr) ([])
+                      tasks $ json->tasks-loop arr 0 (.len arr) ([])
+                    let
+                        done-count $ match (json-req-int obj |done_count)
+                          (:ok n) n
+                          (:err _) 0
+                      Result :ok $ ActiveTasksPage :tasks tasks :done-count done-count
         'submit-auth! $ %{} 'CodeEntry $ :code
           quote $ defn submit-auth! (mode username password invite-code nickname on-done!)
             fn-type $ Fn AuthMode String String String String
@@ -4232,10 +4530,15 @@
                         (:some t-doc) (json->task t-doc)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.wasi.web-api $ :require (js-ffi.ajax :as ajax)
-          app.wasi.domain :refer $ AuthUser HealthInfo TaskRecord expect-json-object json->auth-user json->health-info json->task json->tasks-loop json-req-array
-          app.wasi.web-types :refer $ AuthMode
+          app.wasi.domain :refer $ AuthUser HealthInfo TaskRecord expect-json-object json->auth-user json->health-info json->task json->tasks-loop json-req-array json-req-int
+          app.wasi.web-types :refer $ ActiveTasksPage AuthMode DoneTasksPage
     'app.wasi.web-types $ %{} 'FileEntry
       :defs $ {}
+        'ActiveTasksPage $ %{} 'CodeEntry
+          :code $ quote $ defstruct ActiveTasksPage
+            :tasks $ List TaskRecord
+            :done-count Number
+          :schema $ quote StructDef
         'AppStore $ %{} 'CodeEntry
           :code $ quote $ defstruct AppStore (:bootstrapping? Bool) (:busy? Bool)
             :user $ Option AuthUser
@@ -4247,6 +4550,14 @@
             :invite-code-draft String
             :nickname-draft String
             :tasks $ List TaskRecord
+            :done-count Number
+            :done-tasks $ List TaskRecord
+            :done-total Number
+            :done-page Number
+            :done-limit Number
+            :done-query String
+            :done-loaded? Bool
+            :done-loading? Bool
             :composer-text String
             :composer-group String
             :editing-task-id $ Option Number
@@ -4257,18 +4568,30 @@
         'AuthMode $ %{} 'CodeEntry
           :code $ quote $ defenum AuthMode (:login) (:register)
           :schema $ quote EnumDef
+        'DoneTasksPage $ %{} 'CodeEntry
+          :code $ quote $ defstruct DoneTasksPage
+            :tasks $ List TaskRecord
+            :total Number
+            :page Number
+            :limit Number
+          :schema $ quote StructDef
         'TabKind $ %{} 'CodeEntry
           :code $ quote $ defenum TabKind (:working) (:pending) (:done) (:account)
           :schema $ quote EnumDef
         'WebOp $ %{} 'CodeEntry
-          :code $ quote $ defenum WebOp (:set-tab TabKind) (:set-auth-mode AuthMode) (:set-username String) (:set-password String) (:set-invite-code String) (:set-nickname String) (:submit-auth) (:logout) (:set-composer-text String) (:set-composer-group String) (:submit-new-task) (:start-edit-task TaskRecord) (:set-edit-text String) (:cancel-edit-task) (:save-edit-task) (:move-task Number String) (:delete-task Number) (:refresh-all) (:clear-banner)
+          :code $ quote $ defenum WebOp (:set-tab TabKind) (:set-auth-mode AuthMode) (:set-username String) (:set-password String) (:set-invite-code String) (:set-nickname String) (:submit-auth) (:logout) (:set-composer-text String) (:set-composer-group String) (:submit-new-task) (:start-edit-task TaskRecord) (:set-edit-text String) (:cancel-edit-task) (:save-edit-task) (:move-task Number String) (:delete-task Number) (:set-done-query String) (:search-done) (:clear-done-query) (:set-done-page Number) (:refresh-all) (:clear-banner)
           :schema $ quote EnumDef
         'apply-draft-op $ %{} 'CodeEntry $ :code
           quote $ defn apply-draft-op (store op)
             fn-type $ Fn AppStore WebOp $ -> AppStore
             match op
               (:set-tab tab)
-                -> store (.assoc :active-tab tab) (.assoc :error-msg None) (.assoc :notice-msg None)
+                let
+                    next-group $ match tab
+                      (:pending) |pending
+                      (:working) |working
+                      _ $ :composer-group store
+                  -> store (.assoc :active-tab tab) (.assoc :composer-group next-group) (.assoc :error-msg None) (.assoc :notice-msg None)
               (:set-auth-mode m)
                 -> store (.assoc :auth-mode m) (.assoc :error-msg None) (.assoc :notice-msg None)
               (:set-username s) (.assoc store :username-draft s)
@@ -4285,11 +4608,12 @@
               (:set-edit-text s) (.assoc store :editing-text s)
               (:cancel-edit-task)
                 -> store (.assoc :editing-task-id None) (.assoc :editing-text |)
+              (:set-done-query s) (.assoc store :done-query s)
               (:clear-banner)
                 -> store (.assoc :error-msg None) (.assoc :notice-msg None)
               _ store
         'initial-store $ %{} 'CodeEntry $ :code
-          quote $ def initial-store $ AppStore :bootstrapping? true :busy? false :user None :health None :active-tab (TabKind :working) :auth-mode (AuthMode :login) :username-draft | :password-draft | :invite-code-draft | :nickname-draft | :tasks ([]) :composer-text | :composer-group |working :editing-task-id None :editing-text | :error-msg None :notice-msg None
+          quote $ def initial-store $ AppStore :bootstrapping? true :busy? false :user None :health None :active-tab (TabKind :working) :auth-mode (AuthMode :login) :username-draft | :password-draft | :invite-code-draft | :nickname-draft | :tasks ([]) :done-count 0 :done-tasks ([]) :done-total 0 :done-page 0 :done-limit 40 :done-query | :done-loaded? false :done-loading? false :composer-text | :composer-group |working :editing-task-id None :editing-text | :error-msg None :notice-msg None
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.wasi.web-types $ :require
           app.wasi.domain :refer $ AuthUser HealthInfo TaskRecord
@@ -4322,14 +4646,14 @@
                 tasks $ :tasks store
                 n-working $ .len $ tasks-in-group tasks |working
                 n-pending $ .len $ tasks-in-group tasks |pending
-                n-done $ .len $ tasks-in-group tasks |done
+                n-done $ :done-count store
               div
-                {} $ :class-name |card
+                {} $ :class-name "|card account-card"
                 div $ {} (:class-name |card-title) (:inner-text "|我的账号")
                 div
                   {} $ :class-name |row-wrap
                   span $ {} (:class-name |pill)
-                    :inner-text $ str "|用户：" $ :username user
+                    :inner-text $ str |@ $ :username user
                   span $ {} (:class-name |pill)
                     :inner-text $ str "|昵称：" $ :nickname user
                 div
@@ -4365,23 +4689,40 @@
                     :disabled $ :busy? store
                     :inner-text "|退出登录"
                     :on-click $ on-op $ WebOp :logout
+        'comp-active-tab $ %{} 'CodeEntry $ :code
+          quote $ defn comp-active-tab (store group-name empty-hint)
+            fn-type $ Fn AppStore String String (-> Element) (:features :js-ffi)
+            let
+                items $ tasks-in-group (:tasks store) group-name
+              div
+                {} $ :class-name |feed-col
+                comp-composer store
+                if (.empty? items)
+                  div $ {} (:class-name |empty-state) (:inner-text empty-hint)
+                  keyed->
+                    {} $ :class-name |task-list
+                    build-task-cards-loop items store 0 (.len items) ([])
         'comp-app $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-app (store)
             div
-              {} $ :class-name |app-shell
+              {} $ :class-name |app-root
               comp-topbar store
-              comp-banners store
-              if (:bootstrapping? store)
-                div $ {} (:class-name "|card empty-state") (:inner-text "|正在恢复会话...")
-                match (:user store)
-                  (:none) (comp-auth-panel store)
-                  (:some user)
-                    div
-                      {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |14px)
-                      match (:active-tab store)
-                        (:account) (comp-account-tab store user)
-                        _ $ comp-workspace store
-                      comp-mobile-tabbar store
+              div
+                {} $ :class-name |app-shell
+                comp-banners store
+                if (:bootstrapping? store)
+                  div $ {} (:class-name |empty-state) (:inner-text "|正在恢复会话...")
+                  match (:user store)
+                    (:none) (comp-auth-panel store)
+                    (:some user)
+                      div
+                        {} $ :class-name |main-content
+                        match (:active-tab store)
+                          (:working) (comp-active-tab store |working "|暂无进行中的任务，在上方快速添加一条吧")
+                          (:pending) (comp-active-tab store |pending "|待办清单很清爽，随时把计划先记在这里")
+                          (:done) (comp-done-tab store)
+                          (:account) (comp-account-tab store user)
+                        comp-mobile-tabbar store
           :schema $ quote $ Fn AppStore (-> Component) (:features :js-ffi)
         'comp-auth-panel $ %{} 'CodeEntry $ :code
           quote $ defn comp-auth-panel (store)
@@ -4488,64 +4829,89 @@
                     span $ {} $ :inner-text msg
                     button $ {} (:class-name "|btn btn-sm") (:inner-text "|好")
                       :on-click $ on-op $ WebOp :clear-banner
-        'comp-column $ %{} 'CodeEntry $ :code
-          quote $ defn comp-column (store group-name title dot-class empty-hint tab-kind)
-            fn-type $ Fn AppStore String String String String TabKind (-> Element) (:features :js-ffi)
-            let
-                items $ tasks-in-group (:tasks store) group-name
-                active? $ tab-eq? (:active-tab store) tab-kind
-                col-cls $ if active? "|board-col board-col-active" |board-col
-                card-cls $ if active? "|col-card col-card-highlight" |col-card
-              div
-                {} $ :class-name col-cls
-                div
-                  {} $ :class-name card-cls
-                  div
-                    {} $ :class-name |col-header
-                    div
-                      {} $ :class-name |col-title-wrap
-                      span $ {} $ :class-name (str "|col-dot " dot-class)
-                      span $ {} (:class-name |col-title) (:inner-text title)
-                    span $ {} (:class-name |col-badge)
-                      :inner-text $ str $ .len items
-                  if (.empty? items)
-                    div $ {} (:class-name |empty-state) (:inner-text empty-hint)
-                    keyed->
-                      {} $ :class-name |task-list
-                      build-task-cards-loop items store 0 (.len items) ([])
         'comp-composer $ %{} 'CodeEntry $ :code
           quote $ defn comp-composer (store)
             fn-type $ Fn AppStore (-> Element) (:features :js-ffi)
             let
-                group $ :composer-group store
                 busy? $ :busy? store
+                placeholder $ match (:active-tab store)
+                  (:pending) "|添加一条待办..."
+                  _ "|添加一条进行中的任务..."
               div
-                {} $ :class-name "|card composer-card"
+                {} $ :class-name |composer-bar
+                input $ {} (:class-name |composer-input) (:placeholder placeholder)
+                  :value $ :composer-text store
+                  :on-input $ fn (e d!)
+                    fn-type $ Fn RespoEvent
+                      Fn WebOp (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :js-ffi :state
+                    d! $ WebOp :set-composer-text $ read-event-value e
+                  :on-keydown $ fn (e d!)
+                    fn-type $ Fn RespoEvent
+                      Fn WebOp (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :js-ffi :state
+                    if (event-enter? e)
+                      d! $ WebOp :submit-new-task
+                      , &unit
+                button $ {} (:class-name "|btn btn-primary btn-compact") (:disabled busy?)
+                  :inner-text $ if busy? |... "|添加"
+                  :on-click $ on-op $ WebOp :submit-new-task
+        'comp-done-tab $ %{} 'CodeEntry $ :code
+          quote $ defn comp-done-tab (store)
+            fn-type $ Fn AppStore (-> Element) (:features :js-ffi)
+            let
+                items $ :done-tasks store
+                total $ :done-total store
+                page $ :done-page store
+                lim $ :done-limit store
+                loading? $ :done-loading? store
+                q $ :done-query store
+                has-q? $ not $ .empty? (.trim q "| ")
+                total-pages $ if (<= total 0) 1 $ ceil (/ total lim)
+              div
+                {} $ :class-name |feed-col
                 div
-                  {} $ :class-name |composer-row
+                  {} $ :class-name |done-toolbar
+                  span $ {} (:class-name |feed-count)
+                    :inner-text $ if loading? "|加载中..." $ str "|共 " total "| 条"
                   div
-                    {} $ :class-name |composer-input-wrap
-                    input $ {} (:class-name |input) (:placeholder "|记录一条新任务...")
-                      :value $ :composer-text store
+                    {} $ :class-name |done-search-wrap
+                    input $ {} (:class-name |search-input) (:placeholder "|搜索已完成...") (:value q)
                       :on-input $ fn (e d!)
                         fn-type $ Fn RespoEvent
                           Fn WebOp (-> Unit) (:features :io :state)
                           -> Unit
                           :features :io :js-ffi :state
-                        d! $ WebOp :set-composer-text $ read-event-value e
-                  div
-                    {} $ :class-name |row-wrap
-                    button $ {}
-                      :class-name $ if (= group |working) "|chip chip-active" |chip
-                      :inner-text "|进行中"
-                      :on-click $ on-op $ WebOp :set-composer-group |working
-                    button $ {}
-                      :class-name $ if (= group |pending) "|chip chip-active" |chip
-                      :inner-text "|待办"
-                      :on-click $ on-op $ WebOp :set-composer-group |pending
-                    button $ {} (:class-name "|btn btn-primary") (:disabled busy?)
-                      :inner-text $ if busy? "|添加中..." "|添加任务"
-                      :on-click $ on-op $ WebOp :submit-new-task
+                        d! $ WebOp :set-done-query $ read-event-value e
+                      :on-keydown $ fn (e d!)
+                        fn-type $ Fn RespoEvent
+                          Fn WebOp (-> Unit) (:features :io :state)
+                          -> Unit
+                          :features :io :js-ffi :state
+                        if (event-enter? e)
+                          d! $ WebOp :search-done
+                          , &unit
+                    button $ {} (:class-name |action-link) (:disabled loading?) (:inner-text "|搜索")
+                      :on-click $ on-op $ WebOp :search-done
+                    if has-q?
+                      button $ {} (:class-name |action-link) (:disabled loading?) (:inner-text "|清除")
+                        :on-click $ on-op $ WebOp :clear-done-query
+                      span $ {}
+                if (> total-pages 1) (comp-pager page total-pages loading?)
+                  span $ {}
+                cond
+                    and loading? $ .empty? items
+                    div $ {} (:class-name |empty-state) (:inner-text "|正在加载已完成任务...")
+                  (.empty? items)
+                    div $ {} (:class-name |empty-state)
+                      :inner-text $ if has-q? "|没有匹配的已完成任务" "|还没有已完成的任务"
+                  true $ keyed->
+                    {} $ :class-name |task-list
+                    build-task-cards-loop items store 0 (.len items) ([])
+                if (> total-pages 1) (comp-pager page total-pages loading?)
+                  span $ {}
         'comp-mobile-tabbar $ %{} 'CodeEntry $ :code
           quote $ defn comp-mobile-tabbar (store)
             fn-type $ Fn AppStore $ -> Element
@@ -4553,7 +4919,7 @@
                 tasks $ :tasks store
                 n-working $ .len $ tasks-in-group tasks |working
                 n-pending $ .len $ tasks-in-group tasks |pending
-                n-done $ .len $ tasks-in-group tasks |done
+                n-done $ :done-count store
                 active $ :active-tab store
               div
                 {} $ :class-name |mobile-tabbar
@@ -4591,7 +4957,21 @@
                       , "|tab-btn tab-btn-active" |tab-btn
                     :on-click $ on-op $ WebOp :set-tab (TabKind :account)
                   span $ {} (:class-name |tab-indicator) (:inner-text "|我")
-                  span $ {} $ :inner-text "|我的"
+                  span $ {} $ :inner-text "|账号"
+        'comp-pager $ %{} 'CodeEntry $ :code
+          quote $ defn comp-pager (page total-pages loading?)
+            fn-type $ Fn Number Number Bool $ -> Element
+            let
+                prev-disabled? $ or loading? $ <= page 0
+                next-disabled? $ or loading? $ >= (+ page 1) total-pages
+              div
+                {} $ :class-name |pager-bar
+                button $ {} (:class-name |action-link) (:disabled prev-disabled?) (:inner-text "|上一页")
+                  :on-click $ on-op $ WebOp :set-done-page (- page 1)
+                span $ {} (:class-name |pager-info)
+                  :inner-text $ str "|第 " (+ page 1) "| / " total-pages "| 页"
+                button $ {} (:class-name |action-link) (:disabled next-disabled?) (:inner-text "|下一页")
+                  :on-click $ on-op $ WebOp :set-done-page (+ page 1)
         'comp-task-card $ %{} 'CodeEntry $ :code
           quote $ defn comp-task-card (task store)
             fn-type $ Fn TaskRecord AppStore (-> Element) (:features :js-ffi)
@@ -4602,12 +4982,13 @@
                 editing? $ match (:editing-task-id store)
                   (:none) false
                   (:some eid) (= eid tid)
+                card-cls $ if (= group |done) "|task-card task-card-done" |task-card
               div
-                {} $ :class-name $ if (= group |done) "|task-card task-card-done" |task-card
+                {} $ :class-name card-cls
                 if editing?
                   div
-                    {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |8px)
-                    input $ {} (:class-name |input) (:placeholder "|编辑任务内容...")
+                    {} $ :class-name |task-edit-wrap
+                    input $ {} (:class-name |input)
                       :value $ :editing-text store
                       :on-input $ fn (e d!)
                         fn-type $ Fn RespoEvent
@@ -4615,16 +4996,24 @@
                           -> Unit
                           :features :io :js-ffi :state
                         d! $ WebOp :set-edit-text $ read-event-value e
+                      :on-keydown $ fn (e d!)
+                        fn-type $ Fn RespoEvent
+                          Fn WebOp (-> Unit) (:features :io :state)
+                          -> Unit
+                          :features :io :js-ffi :state
+                        if (event-enter? e)
+                          d! $ WebOp :save-edit-task
+                          , &unit
                     div
-                      {} $ :class-name |row-wrap
-                      button $ {} (:class-name "|btn btn-primary btn-sm") (:disabled busy?) (:inner-text "|保存")
+                      {} $ :class-name |task-edit-actions
+                      button $ {} (:class-name "|btn btn-primary btn-compact") (:disabled busy?) (:inner-text "|保存")
                         :on-click $ on-op $ WebOp :save-edit-task
-                      button $ {} (:class-name "|btn btn-sm") (:disabled busy?) (:inner-text "|取消")
+                      button $ {} (:class-name |action-link) (:disabled busy?) (:inner-text "|取消")
                         :on-click $ on-op $ WebOp :cancel-edit-task
                   div $ {} (:class-name |task-text)
                     :inner-text $ :text task
                 div
-                  {} $ :class-name |task-meta
+                  {} $ :class-name |task-footer
                   span $ {} (:class-name |task-time)
                     :inner-text $ format-time-ms $ :updated-at-ms task
                   div
@@ -4632,30 +5021,32 @@
                     cond
                         = group |working
                         div
-                          {} $ :class-name |task-actions
-                          button $ {} (:class-name "|btn btn-sage btn-sm") (:disabled busy?) (:inner-text "|完成")
+                          {} $ :class-name |task-actions-group
+                          button $ {} (:class-name |action-link) (:disabled busy?) (:inner-text "|完成")
                             :on-click $ on-op $ WebOp :move-task tid |done
-                          button $ {} (:class-name "|btn btn-amber btn-sm") (:disabled busy?) (:inner-text "|待办")
+                          button $ {} (:class-name |action-link) (:disabled busy?) (:inner-text "|转待办")
                             :on-click $ on-op $ WebOp :move-task tid |pending
+                          button $ {} (:class-name |action-link) (:disabled busy?) (:inner-text "|编辑")
+                            :on-click $ on-op $ WebOp :start-edit-task task
+                          button $ {} (:class-name "|action-link action-link-danger") (:disabled busy?) (:inner-text "|删除")
+                            :on-click $ on-op $ WebOp :delete-task tid
                       (= group |pending)
                         div
-                          {} $ :class-name |task-actions
-                          button $ {} (:class-name "|btn btn-primary btn-sm") (:disabled busy?) (:inner-text "|开始")
+                          {} $ :class-name |task-actions-group
+                          button $ {} (:class-name |action-link) (:disabled busy?) (:inner-text "|开始")
                             :on-click $ on-op $ WebOp :move-task tid |working
-                          button $ {} (:class-name "|btn btn-sage btn-sm") (:disabled busy?) (:inner-text "|完成")
+                          button $ {} (:class-name |action-link) (:disabled busy?) (:inner-text "|完成")
                             :on-click $ on-op $ WebOp :move-task tid |done
+                          button $ {} (:class-name |action-link) (:disabled busy?) (:inner-text "|编辑")
+                            :on-click $ on-op $ WebOp :start-edit-task task
+                          button $ {} (:class-name "|action-link action-link-danger") (:disabled busy?) (:inner-text "|删除")
+                            :on-click $ on-op $ WebOp :delete-task tid
                       true $ div
-                        {} $ :class-name |task-actions
-                        button $ {} (:class-name "|btn btn-primary btn-sm") (:disabled busy?) (:inner-text "|重启")
+                        {} $ :class-name |task-actions-group
+                        button $ {} (:class-name |action-link) (:disabled busy?) (:inner-text "|重开")
                           :on-click $ on-op $ WebOp :move-task tid |working
-                        button $ {} (:class-name "|btn btn-amber btn-sm") (:disabled busy?) (:inner-text "|待办")
-                          :on-click $ on-op $ WebOp :move-task tid |pending
-                    if editing?
-                      span $ {}
-                      button $ {} (:class-name "|btn btn-sm") (:disabled busy?) (:inner-text "|编辑")
-                        :on-click $ on-op $ WebOp :start-edit-task task
-                    button $ {} (:class-name "|btn btn-danger btn-sm") (:disabled busy?) (:inner-text "|删除")
-                      :on-click $ on-op $ WebOp :delete-task tid
+                        button $ {} (:class-name "|action-link action-link-danger") (:disabled busy?) (:inner-text "|删除")
+                          :on-click $ on-op $ WebOp :delete-task tid
         'comp-topbar $ %{} 'CodeEntry $ :code
           quote $ defn comp-topbar (store)
             fn-type $ Fn AppStore $ -> Element
@@ -4663,71 +5054,75 @@
                 tasks $ :tasks store
                 n-working $ .len $ tasks-in-group tasks |working
                 n-pending $ .len $ tasks-in-group tasks |pending
-                n-done $ .len $ tasks-in-group tasks |done
+                n-done $ :done-count store
                 active $ :active-tab store
               div
                 {} $ :class-name |topbar
                 div
-                  {} $ :class-name |brand
-                  span $ {} $ :class-name |brand-logo
-                  div ({})
-                    div $ {} (:class-name |brand-title) (:inner-text |Woodenlist)
-                    div $ {} (:class-name |brand-sub)
-                      :inner-text $ match (:user store)
-                        (:none) "|个人任务清单 · 专注当下"
-                        (:some u)
-                          str "|你好，" $ :nickname u
-                match (:user store)
-                  (:none)
-                    span $ {}
-                  (:some _)
-                    div
-                      {} $ :class-name |desktop-nav
-                      button
-                        {}
-                          :class-name $ if
-                            tab-eq? active $ TabKind :working
-                            , "|nav-btn nav-btn-active" |nav-btn
-                          :on-click $ on-op $ WebOp :set-tab (TabKind :working)
-                        <> "|进行中"
-                        span $ {} (:class-name |nav-count)
-                          :inner-text $ str n-working
-                      button
-                        {}
-                          :class-name $ if
-                            tab-eq? active $ TabKind :pending
-                            , "|nav-btn nav-btn-active" |nav-btn
-                          :on-click $ on-op $ WebOp :set-tab (TabKind :pending)
-                        <> "|待办"
-                        span $ {} (:class-name |nav-count)
-                          :inner-text $ str n-pending
-                      button
-                        {}
-                          :class-name $ if
-                            tab-eq? active $ TabKind :done
-                            , "|nav-btn nav-btn-active" |nav-btn
-                          :on-click $ on-op $ WebOp :set-tab (TabKind :done)
-                        <> "|已完成"
-                        span $ {} (:class-name |nav-count)
-                          :inner-text $ str n-done
-                      button
-                        {}
-                          :class-name $ if
-                            tab-eq? active $ TabKind :account
-                            , "|nav-btn nav-btn-active" |nav-btn
-                          :on-click $ on-op $ WebOp :set-tab (TabKind :account)
-                        <> "|我的"
-        'comp-workspace $ %{} 'CodeEntry $ :code
-          quote $ defn comp-workspace (store)
-            fn-type $ Fn AppStore (-> Element) (:features :js-ffi)
-            div
-              {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |16px)
-              comp-composer store
-              div
-                {} $ :class-name |board-grid
-                comp-column store |working "|进行中" |col-dot-working "|暂无进行中的任务，在上方快速添加一条吧" $ TabKind :working
-                comp-column store |pending "|待办" |col-dot-pending "|待办清单很清爽，随时把计划先记在这里" $ TabKind :pending
-                comp-column store |done "|已完成" |col-dot-done "|完成的任务会收纳在这里，记录每一步进展" $ TabKind :done
+                  {} $ :class-name |topbar-inner
+                  div
+                    {} $ :class-name |brand
+                    span $ {} $ :class-name |brand-logo
+                    span $ {} (:class-name |brand-title) (:inner-text |Woodenlist)
+                    match (:user store)
+                      (:none)
+                        span $ {}
+                      (:some u)
+                        span $ {} (:class-name |brand-user)
+                          :inner-text $ str |@ $ :username u
+                  match (:user store)
+                    (:none)
+                      span $ {}
+                    (:some _)
+                      div
+                        {} $ :class-name |desktop-nav
+                        button
+                          {}
+                            :class-name $ if
+                              tab-eq? active $ TabKind :working
+                              , "|nav-btn nav-btn-active" |nav-btn
+                            :on-click $ on-op $ WebOp :set-tab (TabKind :working)
+                          <> "|进行中"
+                          if (> n-working 0)
+                            span $ {} (:class-name |nav-count)
+                              :inner-text $ str n-working
+                            span $ {}
+                        button
+                          {}
+                            :class-name $ if
+                              tab-eq? active $ TabKind :pending
+                              , "|nav-btn nav-btn-active" |nav-btn
+                            :on-click $ on-op $ WebOp :set-tab (TabKind :pending)
+                          <> "|待办"
+                          if (> n-pending 0)
+                            span $ {} (:class-name |nav-count)
+                              :inner-text $ str n-pending
+                            span $ {}
+                        button
+                          {}
+                            :class-name $ if
+                              tab-eq? active $ TabKind :done
+                              , "|nav-btn nav-btn-active" |nav-btn
+                            :on-click $ on-op $ WebOp :set-tab (TabKind :done)
+                          <> "|已完成"
+                          if (> n-done 0)
+                            span $ {} (:class-name |nav-count)
+                              :inner-text $ str n-done
+                            span $ {}
+                        button
+                          {}
+                            :class-name $ if
+                              tab-eq? active $ TabKind :account
+                              , "|nav-btn nav-btn-active" |nav-btn
+                            :on-click $ on-op $ WebOp :set-tab (TabKind :account)
+                          <> "|账号"
+        'event-enter? $ %{} 'CodeEntry $ :code
+          quote $ defn event-enter? (e)
+            fn-type $ Fn RespoEvent (-> Bool) (:features :js-ffi)
+            match
+              js-nullish->option $ :key e
+              (:some k) (= k |Enter)
+              (:none) false
         'filter-tasks-by-group-loop $ %{} 'CodeEntry $ :code
           quote $ defn filter-tasks-by-group-loop (tasks group-name idx n acc)
             fn-type $ Fn (List TaskRecord) String Number Number (List TaskRecord)
