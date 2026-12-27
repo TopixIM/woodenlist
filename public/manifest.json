@@ -1,0 +1,22 @@
+{
+  "name": "Woodenlist",
+  "short_name": "Woodenlist",
+  "display": "standalone",
+  "start_url": "/",
+  "theme_color": "#ffffff",
+  "background_color": "#f5f4f0",
+  "icons": [
+    {
+      "src": "./woodenlist-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./woodenlist-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

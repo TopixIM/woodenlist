@@ -3,7 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#f5f4f0" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="/manifest.json" />
   <title>Woodenlist · 个人任务清单</title>
   <link href="/woodenlist-icon.svg" rel="icon" type="image/svg+xml" />
   <link href="/woodenlist-icon.png" rel="icon" type="image/png" />
@@ -39,6 +43,17 @@
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
+    html, body {
+      overscroll-behavior-y: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button, a, .topbar, .mobile-tabbar, .chip, .action-link {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Inter, Roboto, sans-serif;
@@ -55,21 +70,22 @@
       flex-direction: column;
     }
 
-    /* Flush Sticky Top Bar (46px) */
+    /* Flush Sticky Top Bar (Mobile App Bar < 860px) */
     .topbar {
       position: sticky;
       top: 0;
       z-index: 40;
       width: 100%;
-      background: rgba(245, 244, 240, 0.88);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-bottom: 1px solid var(--border-hairline);
+      padding-top: env(safe-area-inset-top);
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 0.5px solid var(--border-soft);
     }
     .topbar-inner {
       max-width: 780px;
       margin: 0 auto;
-      height: 46px;
+      height: 50px;
       padding: 0 14px;
       display: flex;
       align-items: center;
@@ -97,9 +113,9 @@
       border-radius: 7px;
     }
     .brand-title {
-      font-size: 15px;
+      font-size: 17px;
       font-weight: 700;
-      letter-spacing: -0.015em;
+      letter-spacing: -0.02em;
       line-height: 1;
       color: var(--ink);
     }
@@ -111,6 +127,9 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    @media (max-width: 479px) {
+      .brand-user { display: none; }
     }
 
     /* Desktop Inline Tabs */
@@ -158,7 +177,7 @@
       width: 100%;
       max-width: 780px;
       margin: 0 auto;
-      padding: 14px 14px calc(76px + env(safe-area-inset-bottom));
+      padding: 10px 12px calc(76px + env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -310,6 +329,25 @@
         padding: 3px 7px;
       }
     }
+    @media (hover: none) {
+      .action-link {
+        min-height: 34px;
+        padding: 6px 10px;
+        opacity: 0.85;
+        display: inline-flex;
+        align-items: center;
+      }
+      .action-link:active:not(:disabled) {
+        opacity: 1;
+        color: var(--ink);
+        background: rgba(40, 35, 28, 0.08);
+        transform: scale(0.96);
+      }
+      .action-link-danger:active:not(:disabled) {
+        color: var(--danger);
+        background: var(--danger-tint);
+      }
+    }
 
     /* Done Tab Toolbar & Pagination */
     .done-toolbar {
@@ -372,10 +410,10 @@
       right: 0;
       bottom: 0;
       z-index: 50;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-top: 1px solid var(--border-hairline);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-top: 0.5px solid var(--border-soft);
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
@@ -394,6 +432,10 @@
       flex-direction: column;
       align-items: center;
       gap: 3px;
+      transition: transform 0.1s ease, color 0.14s ease;
+    }
+    .tab-btn:active {
+      transform: scale(0.92);
     }
     .tab-indicator {
       min-width: 46px;
@@ -417,8 +459,22 @@
       color: var(--primary-ink);
     }
 
-    @media (min-width: 720px) {
-      .topbar-inner { padding: 0 20px; }
+    @media (min-width: 860px) {
+      .topbar {
+        padding-top: 0;
+        background: rgba(245, 244, 240, 0.88);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-bottom: 1px solid var(--border-hairline);
+      }
+      .topbar-inner {
+        height: 46px;
+        padding: 0 20px;
+      }
+      .brand-title {
+        font-size: 15px;
+        letter-spacing: -0.015em;
+      }
       .app-shell {
         padding: 18px 20px 48px;
         gap: 14px;
@@ -607,6 +663,12 @@
       padding: 36px 14px;
       color: var(--ink-faint);
       font-size: 13.5px;
+    }
+
+    @media (max-width: 859px) {
+      input, textarea, .input, .composer-input, .search-input {
+        font-size: 16px;
+      }
     }
   </style>
   <!-- Google Analytics (GA4) + Frontend Exception Tracking -->
