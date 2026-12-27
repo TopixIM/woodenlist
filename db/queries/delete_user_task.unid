@@ -1,0 +1,3 @@
+delete tasks
+filter id == $id && owner_username == $owner
+returning

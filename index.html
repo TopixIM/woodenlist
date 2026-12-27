@@ -1,22 +1,582 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="zh-CN">
 <head>
-  <title>Woodenlist</title>
-  <link href="https://cdn.tiye.me/logo/woodenlist.png" rel="icon" type="image/png" />
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no"/>
-  <meta name="theme-color" content="#4DB386" />
-  <link rel="manifest" href="./assets/manifest.json">
-  <link rel="stylesheet" type="text/css" href="https://cdn.tiye.me/favored-fonts/main-fonts.css">
-  <link rel="stylesheet" type="text/css" href="./assets/main.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#fbf7f2" />
+  <title>Woodenlist · 个人任务清单</title>
+  <link href="/woodenlist-icon.svg" rel="icon" type="image/svg+xml" />
+  <link href="/woodenlist-icon.png" rel="icon" type="image/png" />
+  <link href="/woodenlist-icon.png" rel="apple-touch-icon" />
+  <style>
+    :root {
+      /* Material Design 3 — Woodenlist Warm Wood-Amber & Fresh Sage Tonal Palette */
+      --md-surface: #fbf7f2;
+      --md-surface-container-low: #ffffff;
+      --md-surface-container: #f3ebe1;
+      --md-surface-container-high: #e8dccd;
+      --md-outline-variant: rgba(68, 42, 18, 0.09);
+      --md-outline: rgba(68, 42, 18, 0.18);
+      --md-on-surface: #231912;
+      --md-on-surface-variant: #6a5746;
+      --md-primary: #b86224;
+      --md-primary-hover: #9e511b;
+      --md-on-primary: #ffffff;
+      --md-primary-container: #fce4ce;
+      --md-on-primary-container: #4a2206;
+      --md-sage: #2e8b63;
+      --md-sage-container: #d9f3e6;
+      --md-on-sage-container: #0f472f;
+      --md-amber: #a86b18;
+      --md-amber-container: #faeccd;
+      --md-on-amber-container: #4a2d05;
+      --md-danger: #c62828;
+      --md-danger-container: #ffdad6;
+      --md-ok: #1b6d3c;
+      --md-ok-container: #dcf5e5;
+      --md-shadow-1: 0 1px 2px rgba(68, 42, 18, 0.05), 0 4px 14px rgba(68, 42, 18, 0.05);
+      --md-shadow-2: 0 3px 10px rgba(68, 42, 18, 0.08), 0 12px 28px rgba(68, 42, 18, 0.06);
+      --radius-lg: 24px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
+      --radius-pill: 999px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Inter, Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 8% 0%, rgba(232, 162, 88, 0.20), transparent 40%),
+        radial-gradient(circle at 92% 4%, rgba(88, 196, 146, 0.14), transparent 36%),
+        var(--md-surface);
+      color: var(--md-on-surface);
+      line-height: 1.55;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app-shell {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 12px 14px calc(92px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* M3 Top App Bar */
+    .topbar {
+      background: rgba(255, 252, 248, 0.90);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--md-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: var(--md-shadow-1);
+      position: sticky;
+      top: 10px;
+      z-index: 40;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .brand-logo,
+    .auth-logo {
+      display: inline-block;
+      flex-shrink: 0;
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: contain;
+      background-image: url("/woodenlist-icon.svg");
+    }
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      filter: drop-shadow(0 2px 6px rgba(184, 98, 36, 0.24));
+    }
+    .auth-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .auth-logo {
+      width: 62px;
+      height: 62px;
+      border-radius: 16px;
+      filter: drop-shadow(0 6px 14px rgba(184, 98, 36, 0.28));
+      margin-bottom: 2px;
+    }
+    .brand-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      line-height: 1.2;
+    }
+    .brand-sub {
+      font-size: 12px;
+      color: var(--md-on-surface-variant);
+      margin-top: 1px;
+    }
+
+    /* Desktop M3 Pill Nav */
+    .desktop-nav {
+      display: none;
+      align-items: center;
+      gap: 4px;
+      background: var(--md-surface-container);
+      padding: 4px;
+      border-radius: var(--radius-pill);
+    }
+    .nav-btn {
+      padding: 7px 15px;
+      border-radius: var(--radius-pill);
+      border: none;
+      background: transparent;
+      color: var(--md-on-surface-variant);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .nav-btn:hover { color: var(--md-on-surface); background: rgba(255, 255, 255, 0.65); }
+    .nav-btn-active {
+      background: var(--md-primary-container);
+      color: var(--md-on-primary-container);
+    }
+    .nav-count {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.8);
+      color: var(--md-on-surface-variant);
+      font-variant-numeric: tabular-nums;
+    }
+    .nav-btn-active .nav-count {
+      background: rgba(255, 255, 255, 0.92);
+      color: var(--md-on-primary-container);
+    }
+
+    /* Mobile M3 Bottom Navigation Bar */
+    .mobile-tabbar {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 50;
+      background: rgba(255, 252, 248, 0.95);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--md-outline-variant);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+      gap: 2px;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--md-on-surface-variant);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 2px 4px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .tab-indicator {
+      width: 58px;
+      height: 30px;
+      border-radius: var(--radius-pill);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1;
+      transition: background 0.18s ease, color 0.18s ease;
+    }
+    .tab-btn-active {
+      color: var(--md-on-primary-container);
+    }
+    .tab-btn-active .tab-indicator {
+      background: var(--md-primary-container);
+      color: var(--md-on-primary-container);
+    }
+
+    /* Responsive Board Layout: Mobile = single active column, Desktop = 3-column workspace */
+    .board-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .board-col {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .board-col-active {
+      display: flex;
+    }
+    @media (min-width: 900px) {
+      .app-shell {
+        padding: 22px 24px 56px;
+        gap: 20px;
+      }
+      .desktop-nav { display: flex; }
+      .mobile-tabbar { display: none; }
+      .board-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        align-items: start;
+        gap: 18px;
+      }
+      .board-col {
+        display: flex;
+      }
+    }
+
+    /* M3 Elevated Cards */
+    .card {
+      background: var(--md-surface-container-low);
+      border: 1px solid var(--md-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      box-shadow: var(--md-shadow-1);
+    }
+    .composer-card {
+      padding: 16px 18px;
+    }
+    .composer-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .composer-input-wrap {
+      flex: 1 1 260px;
+      min-width: 0;
+    }
+    .col-card {
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid var(--md-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: var(--md-shadow-1);
+      min-height: 240px;
+    }
+    .col-card-highlight {
+      border-color: rgba(184, 98, 36, 0.28);
+    }
+    .col-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--md-outline-variant);
+    }
+    .col-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .col-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: var(--radius-pill);
+      flex-shrink: 0;
+    }
+    .col-dot-working { background: var(--md-primary); }
+    .col-dot-pending { background: var(--md-amber); }
+    .col-dot-done { background: var(--md-sage); }
+    .col-title {
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .col-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--md-surface-container);
+      color: var(--md-on-surface-variant);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Task Cards */
+    .task-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .task-card {
+      background: var(--md-surface-container-low);
+      border: 1px solid var(--md-outline-variant);
+      border-radius: var(--radius-md);
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.1s ease;
+    }
+    .task-card:hover {
+      border-color: var(--md-outline);
+      box-shadow: 0 2px 8px rgba(68, 42, 18, 0.06);
+    }
+    .task-card-done {
+      background: #fafcf9;
+    }
+    .task-text {
+      font-size: 14.5px;
+      color: var(--md-on-surface);
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.55;
+    }
+    .task-card-done .task-text {
+      color: var(--md-on-surface-variant);
+      text-decoration: line-through;
+      text-decoration-color: rgba(46, 139, 99, 0.45);
+    }
+    .task-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .task-time {
+      font-size: 11.5px;
+      color: var(--md-on-surface-variant);
+      font-variant-numeric: tabular-nums;
+    }
+    .task-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .auth-wrap {
+      max-width: 420px;
+      width: 100%;
+      margin: 28px auto 0;
+    }
+    .auth-wrap .card {
+      padding: 26px 24px;
+      box-shadow: var(--md-shadow-2);
+    }
+    .card-title {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      margin: 0;
+    }
+    .card-sub {
+      font-size: 13px;
+      color: var(--md-on-surface-variant);
+      margin: 0;
+    }
+
+    /* M3 Segmented Control */
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--md-surface-container);
+      padding: 4px;
+      border-radius: var(--radius-pill);
+      gap: 4px;
+    }
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--md-on-surface-variant);
+      font-size: 14px;
+      font-weight: 600;
+      padding: 9px 12px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .seg-btn-active {
+      background: var(--md-surface-container-low);
+      color: var(--md-on-surface);
+      box-shadow: 0 1px 3px rgba(68, 42, 18, 0.10);
+    }
+
+    /* M3 Tonal Inputs */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--md-on-surface-variant);
+    }
+    .input {
+      width: 100%;
+      padding: 11px 14px;
+      border: 1.5px solid transparent;
+      border-radius: var(--radius-md);
+      font-size: 15px;
+      font-family: inherit;
+      background: var(--md-surface-container);
+      color: var(--md-on-surface);
+      outline: none;
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .input:focus {
+      background: #ffffff;
+      border-color: var(--md-primary);
+      box-shadow: 0 0 0 3px rgba(184, 98, 36, 0.16);
+    }
+
+    /* M3 Buttons & Chips */
+    .btn {
+      padding: 10px 18px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--md-outline-variant);
+      background: var(--md-surface-container);
+      color: var(--md-on-surface);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.08s ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--md-surface-container-high); }
+    .btn:active:not(:disabled) { transform: scale(0.985); }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--md-primary);
+      border-color: transparent;
+      color: var(--md-on-primary);
+      box-shadow: 0 3px 10px rgba(184, 98, 36, 0.28);
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--md-primary-hover); }
+    .btn-sage {
+      background: var(--md-sage-container);
+      border-color: transparent;
+      color: var(--md-on-sage-container);
+    }
+    .btn-sage:hover:not(:disabled) { filter: brightness(0.96); }
+    .btn-amber {
+      background: var(--md-amber-container);
+      border-color: transparent;
+      color: var(--md-on-amber-container);
+    }
+    .btn-amber:hover:not(:disabled) { filter: brightness(0.96); }
+    .btn-danger {
+      color: var(--md-danger);
+      border-color: transparent;
+      background: var(--md-danger-container);
+    }
+    .btn-danger:hover:not(:disabled) { filter: brightness(0.96); }
+    .btn-sm {
+      padding: 5px 11px;
+      font-size: 12px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 13px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--md-surface-container);
+      color: var(--md-on-surface-variant);
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .chip:hover { background: var(--md-surface-container-high); }
+    .chip-active {
+      background: var(--md-primary-container);
+      color: var(--md-on-primary-container);
+      border-color: rgba(184, 98, 36, 0.28);
+    }
+
+    .banner {
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      font-size: 13.5px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .banner-err {
+      background: var(--md-danger-container);
+      color: var(--md-danger);
+    }
+    .banner-ok {
+      background: var(--md-ok-container);
+      color: var(--md-ok);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
+      font-size: 12.5px;
+      font-weight: 600;
+      background: var(--md-surface-container);
+      color: var(--md-on-surface);
+    }
+    .row-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 28px 14px;
+      color: var(--md-on-surface-variant);
+      font-size: 13.5px;
+    }
+  </style>
+  <script type="module" src="./client.mjs"></script>
 </head>
-
 <body>
-  <div class="app" ></div>
-
-  <script type="module" src="./client.mjs" ></script>
-
+  <div id="app">正在打开 Woodenlist...</div>
 </body>
-
 </html>

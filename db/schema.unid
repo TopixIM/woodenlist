@@ -1,0 +1,29 @@
+struct User {
+  id: int
+  username: text
+  nickname: text
+  password_hash: text
+  created_at_ms: int
+}
+
+struct Task {
+  id: int
+  owner_username: text
+  text: text
+  group_name: text
+  sort_order: int
+  created_at_ms: int
+  updated_at_ms: int
+}
+
+table users: User {
+  key id
+}
+
+table tasks: Task {
+  key id
+}
+
+create unique index users (username)
+
+create index tasks (owner_username)

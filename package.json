@@ -1,20 +1,18 @@
 {
   "packageManager": "yarn@4.18.0",
   "name": "woodenlist",
-  "version": "0.1.1",
-  "description": "A realtime todolist",
+  "version": "0.2.0",
+  "description": "A personal todolist powered by Calcit WASI HTTP, Unionid, and Respo",
   "main": "index.js",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "check": "yarn check-client && yarn check-server",
-    "check-client": "calcit calcit.cirru --check-only --ns 'app.$meta' --ns app.client --ns app.comp.container --ns app.comp.done-tasks --ns app.comp.home --ns app.comp.login --ns app.comp.pending --ns app.comp.profile --ns app.comp.sidebar --ns app.config --ns app.schema --ns app.style",
-    "check-server": "calcit calcit.cirru --entry server --check-only --ns 'app.$meta' --ns app.config --ns app.schema --ns app.server --ns app.twig.container --ns app.twig.user --ns app.updater --ns app.updater.router --ns app.updater.session --ns app.updater.task --ns app.updater.user",
-    "compile-page": "calcit calcit.cirru js",
+    "compile-page": "calcit calcit.cirru --entry web js",
     "release-page": "vite build --base=${VITE_BASE_URL:-./}",
-    "server": "calcit calcit.cirru --entry server",
-    "watch-page": "calcit calcit.cirru js --watch"
+    "watch-page": "calcit calcit.cirru --entry web js --watch",
+    "build-wasi": "calcit calcit.cirru wasi --world http --entry http --emit-path build/",
+    "check": "calcit calcit.cirru --entry http --check-only --all-defs --include-tests && calcit calcit.cirru --entry web --check-only --all-defs --include-tests"
   },
   "repository": {
     "type": "git",
@@ -23,8 +21,6 @@
   "author": "jiyinyiyong",
   "license": "MIT",
   "dependencies": {
-    "cirru-color": "^0.2.4",
-    "copy-text-to-clipboard": "^3.2.1",
     "dayjs": "^1.11.18",
     "nanoid": "^5.1.5"
   },

@@ -2,15 +2,30 @@
 Woodenlist: a personal todolist
 ------
 
-> It's hosted on server and syncs among clients in realtime.
+> 个人任务清单，基于 Calcit WASI HTTP + Unionid + Respo Vite + COS CDN 架构构建。
 
-Site http://wood.topix.im/
+Site: https://woodenlist.topix.im/
 
 源码浏览：<a href="https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/woodenlist" target="_blank" rel="noopener noreferrer">Calcit Viewer</a>
 
-### develop
+### 架构与开发
 
-https://github.com/Cumulo/calcium-workflow
+- **后端（WASI HTTP Component）**：入口 `app.wasi.http/handle-request`（`--entry http`），采用 `calcit.web`（Argon2id 密码哈希、HS256 JWT + AEAD HttpOnly Cookie、`APP_INVITE_CODE` 邀请码注册门禁）与 `unionid.calcit`（严格按 `owner_username` 隔离用户任务数据）。
+- **数据库 Schema**：定义于 `db/schema.unid`、`db/migrations/0001_initial.unid` 与 `db/queries/*.unid`（`users` 与 `tasks` 表，任务分组 `working` / `pending` / `done`）。
+- **前端（Respo + Vite + COS CDN）**：入口 `app.wasi.web/main!`（`--entry web`），通过 `js-ffi.ajax` 对接 REST API，提供移动端标签栏与桌面端三栏工作台（进行中、待办、已完成、我的）。
+
+常用命令：
+
+```bash
+caps --strict --ci --locked
+yarn install --immutable
+calcit calcit.cirru --entry http --check-only --all-defs --include-tests
+calcit calcit.cirru --entry web --check-only --all-defs --include-tests
+calcit calcit.cirru --entry http test app.wasi.config --require-match
+calcit calcit.cirru --entry http test app.wasi.http --require-match
+yarn build-wasi
+yarn compile-page && yarn release-page
+```
 
 ### Calcit 0.61.0
 

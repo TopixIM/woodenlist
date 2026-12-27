@@ -1,10 +1,9 @@
+import { main$bang, reload$bang } from "./js-out/app.wasi.web.mjs";
 
-import { main_$x_ } from "./js-out/app.client.mjs"
-
-main_$x_()
+main$bang();
 
 if (import.meta.hot) {
-  import.meta.hot.accept('./js-out/app.client.mjs', (main) => {
-    main.reload_$x_()
-  })
+  import.meta.hot.accept("./js-out/app.wasi.web.mjs", (main) => {
+    main.reload$bang();
+  });
 }

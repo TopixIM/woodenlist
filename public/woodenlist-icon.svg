@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="wood-bg" x1="10%" y1="6%" x2="90%" y2="94%">
+      <stop offset="0%" stop-color="#E8A258"/>
+      <stop offset="52%" stop-color="#C87432"/>
+      <stop offset="100%" stop-color="#9A4E1C"/>
+    </linearGradient>
+    <linearGradient id="wood-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF7EC" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#FFF7EC" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sage-dot" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#58C492"/>
+      <stop offset="100%" stop-color="#2E8B63"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#wood-bg)"/>
+  <rect x="16" y="16" width="480" height="240" rx="116" fill="url(#wood-sheen)"/>
+  <rect x="34" y="34" width="444" height="444" rx="98" fill="none" stroke="#FFF4E6" stroke-opacity="0.28" stroke-width="8"/>
+  <!-- Row 1: Active / Working -->
+  <circle cx="122" cy="162" r="30" fill="#FFFDF9"/>
+  <rect x="176" y="132" width="222" height="60" rx="30" fill="#FFFDF9"/>
+  <!-- Row 2: Pending -->
+  <circle cx="122" cy="256" r="30" fill="#FFFDF9" fill-opacity="0.9"/>
+  <rect x="176" y="226" width="222" height="60" rx="30" fill="#FFFDF9" fill-opacity="0.9"/>
+  <!-- Row 3: Done (sage check badge) -->
+  <circle cx="122" cy="350" r="30" fill="url(#sage-dot)" stroke="#FFFDF9" stroke-width="6"/>
+  <path d="M109 350 L118 359 L136 340" fill="none" stroke="#FFFDF9" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="176" y="320" width="222" height="60" rx="30" fill="#FFFDF9" fill-opacity="0.72"/>
+</svg>

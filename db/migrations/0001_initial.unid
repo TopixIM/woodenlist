@@ -1,0 +1,26 @@
+migration m0001_initial {
+  add struct User {
+    id: int
+    username: text
+    nickname: text
+    password_hash: text
+    created_at_ms: int
+  }
+  add struct Task {
+    id: int
+    owner_username: text
+    text: text
+    group_name: text
+    sort_order: int
+    created_at_ms: int
+    updated_at_ms: int
+  }
+  add table users: User {
+    key id
+  }
+  add unique index users.username
+  add table tasks: Task {
+    key id
+  }
+  add index tasks.owner_username
+}

@@ -1,0 +1,7 @@
+update tasks
+filter id == $id && owner_username == $owner
+set text = $text
+set group_name = $group_name
+set sort_order = $sort_order
+set updated_at_ms = $updated_at_ms
+returning
