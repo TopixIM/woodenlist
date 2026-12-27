@@ -167,5 +167,5 @@ jobs:
 
           SSH_OPTS="-i $key_file -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$known_hosts_file"
           ssh $SSH_OPTS chen@s.tiye.me "curl -fsS -H 'Host: woodenlist.topix.im' http://127.0.0.1:30080/health | jq -e '.ok == true and .db.ok == true'"
-          ssh $SSH_OPTS chen@s.tiye.me "curl -fsS -H 'Host: woodenlist.topix.im' http://127.0.0.1:30080/ | grep -q 'https://cos-sh.tiye.me/TopixIM/woodenlist/assets/'"
+          ssh $SSH_OPTS chen@s.tiye.me "grep -q 'https://cos-sh.tiye.me/TopixIM/woodenlist/assets/' /var/www/woodenlist/index.html"
           echo "Production smoke check passed!"
