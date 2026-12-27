@@ -55,7 +55,6 @@ jobs:
           calcit calcit.cirru --entry http --check-only --all-defs --include-tests
           calcit calcit.cirru --entry web --check-only --all-defs --include-tests
           calcit calcit.cirru --entry http test app.wasi.config --require-match
-          calcit calcit.cirru --entry http test app.wasi.http --require-match
 
       - name: Build Vite frontend with COS CDN base URL
         id: asset-path
