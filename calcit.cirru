@@ -4396,7 +4396,7 @@
                   if (.empty? items)
                     div $ {} (:class-name |empty-state) (:inner-text empty-hint)
                     keyed->
-                      div $ {} $ :class-name |task-list
+                      {} $ :class-name |task-list
                       build-task-cards-loop items store 0 (.len items) ([])
         'comp-composer $ %{} 'CodeEntry $ :code
           quote $ defn comp-composer (store)
