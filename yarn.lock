@@ -679,6 +679,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"uqr@npm:^0.1.3":
+  version: 0.1.3
+  resolution: "uqr@npm:0.1.3"
+  checksum: 10c0/7e0ef173b736fb5c93179659b4fe0720c803d45fa8628aaf2715a399b33a15a3d26d9001e05e026421d544a814e971cf0fa66b481edb649d256e7a17d79777c0
+  languageName: node
+  linkType: hard
+
 "virtual-dom@npm:^2.1.1":
   version: 2.1.1
   resolution: "virtual-dom@npm:2.1.1"
@@ -771,6 +778,7 @@ __metadata:
     dayjs: "npm:^1.11.18"
     feather-icons: "npm:^4.29.2"
     nanoid: "npm:^5.1.5"
+    uqr: "npm:^0.1.3"
     vite: "npm:^8.2.4"
   languageName: unknown
   linkType: soft

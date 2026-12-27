@@ -12,7 +12,7 @@
     |Respo/respo.calcit |0.20.28
     |calcit-lang/calcit-wss |0.3.12
     |calcit-lang/calcit.std |0.8.0
-    |calcit-lang/calcit.web |0.4.0
+    |calcit-lang/calcit.web |0.5.0
     |calcit-lang/js-ffi |0.2.57
     |calcit-lang/recollect |0.5.2
     |calcit-lang/unionid.calcit |0.3.0

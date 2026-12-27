@@ -78,9 +78,9 @@
       :reference |0.8.0
       :repository |calcit-lang/calcit.std
       :dependencies $ {}
-    |calcit-lang/calcit.web $ {} (:commit |a3ce77332ae00c35cc8f47f0fe0a44e4ff3da968)
+    |calcit-lang/calcit.web $ {} (:commit |500ffc37a20e033a7ed43c5c5e227522837d1c5d)
       :ref-kind :tag
-      :reference |0.4.0
+      :reference |0.5.0
       :repository |calcit-lang/calcit.web
       :dependencies $ {} $ |calcit-lang/calcit.std |0.8.0
     |calcit-lang/js-ffi $ {} (:commit |677bd7730cacf26e46af310e828405393c51a223)

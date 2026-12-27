@@ -1,5 +1,8 @@
 import { main$bang, reload$bang } from "./js-out/app.wasi.web.mjs";
+import { consumeQrLoginFromUrl, installQrLoginHelpers } from "./qr-login.mjs";
 
+await consumeQrLoginFromUrl();
+installQrLoginHelpers();
 main$bang();
 
 if (import.meta.hot) {
