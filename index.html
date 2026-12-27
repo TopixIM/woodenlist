@@ -609,6 +609,38 @@
       font-size: 13.5px;
     }
   </style>
+  <!-- Google Analytics (GA4) + Frontend Exception Tracking -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-B8FBEGXH0K"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-B8FBEGXH0K');
+    (function () {
+      var reported = 0;
+      function sendErr(kind, message, source) {
+        if (reported >= 20) return;
+        reported += 1;
+        var desc = (kind + ': ' + String(message || 'unknown') + (source ? ' @ ' + source : '')).slice(0, 150);
+        gtag('event', 'exception', {
+          description: desc,
+          fatal: false,
+          app_host: location.hostname,
+          error_kind: kind
+        });
+      }
+      window.addEventListener('error', function (ev) {
+        var msg = (ev && ev.error && ev.error.message) || (ev && ev.message) || 'Script error';
+        var src = ev && ev.filename ? (ev.filename.split('/').pop() + ':' + (ev.lineno || 0)) : '';
+        sendErr('js_error', msg, src);
+      });
+      window.addEventListener('unhandledrejection', function (ev) {
+        var r = ev && ev.reason;
+        var msg = (r && r.message) ? r.message : String(r || 'Unhandled rejection');
+        sendErr('promise_rejection', msg, '');
+      });
+    })();
+  </script>
   <script type="module" src="./client.mjs"></script>
 </head>
 <body>
