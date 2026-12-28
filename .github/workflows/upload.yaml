@@ -27,10 +27,10 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - uses: calcit-lang/setup-calcit@v1.6.1
+      - uses: calcit-lang/setup-calcit@v1.7.0
         with:
           deps-file: deps.cirru
-          tools: calcit,caps
+          tools: calcit,caps,calcit_wasmtime
 
       - name: Enable Corepack
         run: |
@@ -55,6 +55,7 @@ jobs:
           calcit calcit.cirru --entry http --check-only --all-defs --include-tests
           calcit calcit.cirru --entry web --check-only --all-defs --include-tests
           calcit calcit.cirru --entry http test app.wasi.config --require-match
+          calcit calcit.cirru test app.wasi.http --require-match
 
       - name: Build Vite frontend with COS CDN base URL
         id: asset-path
