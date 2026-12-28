@@ -2857,14 +2857,20 @@
     'app.wasi.db $ %{} 'FileEntry
       :defs $ {}
         'db-count-done-tasks $ %{} 'CodeEntry $ :code
-          quote $ defn db-count-done-tasks (backend req-id owner)
-            fn-type $ Fn UnidBackend String String
+          quote $ defn db-count-done-tasks (backend req-id owner q-low)
+            fn-type $ Fn UnidBackend String String String
               -> $ Result Number UnidError
               :features :io
             let
-                q $ with-param
-                  query-request (str req-id |-count-done-tasks) "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count id }"
-                  , |owner $ unid-text owner
+                q $ if (.empty? q-low)
+                  with-param
+                    query-request (str req-id |-count-done-tasks) "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count }"
+                    , |owner $ unid-text owner
+                  with-params
+                    query-request (str req-id |-count-done-tasks) "|from tasks\nfilter owner_username == $owner && group_name == \"done\" && contains_text (lower text) $q\naggregate { done_count = count }"
+                    {}
+                      |owner $ unid-text owner
+                      |q $ unid-text q-low
               let?
                   resp $ execute-backend backend q
                 match
@@ -2992,14 +2998,25 @@
                           Result :err $ decode-err msg
                         (:ok saved-user) (Result :ok saved-user)
         'db-list-done-tasks $ %{} 'CodeEntry $ :code
-          quote $ defn db-list-done-tasks (backend req-id owner)
-            fn-type $ Fn UnidBackend String String
+          quote $ defn db-list-done-tasks (backend req-id owner q-low page limit)
+            fn-type $ Fn UnidBackend String String String Number Number
               -> $ Result (List TaskRecord) UnidError
               :features :io
             let
-                q $ with-param
-                  query-request (str req-id |-list-done-tasks) "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\nsort -updated_at_ms"
-                  , |owner $ unid-text owner
+                start-row $ + (* page limit) 1
+                end-row $ + start-row $ - limit 1
+                take-line $ str "|take " start-row |..= end-row
+                q $ if (.empty? q-low)
+                  with-param
+                    query-request (str req-id |-list-done-tasks)
+                      str "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\nsort -updated_at_ms\n" take-line
+                    , |owner $ unid-text owner
+                  with-params
+                    query-request (str req-id |-list-done-tasks)
+                      str "|from tasks\nfilter owner_username == $owner && group_name == \"done\" && contains_text (lower text) $q\nsort -updated_at_ms\n" take-line
+                    {}
+                      |owner $ unid-text owner
+                      |q $ unid-text q-low
               let?
                   resp $ execute-backend backend q
                 decode-task-rows-loop (:rows resp) 0
@@ -3527,10 +3544,10 @@
                   alice-done-cnt-row $ {} $ |done_count (unionid.wire/unid-int 42)
                   alice-store $ -> (unionid.mock/empty-mock-store)
                     unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name != \"done\"\nsort sort_order" ([]) ([] alice-task-row alice-pending-row)
-                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count id }" ([]) ([] alice-done-cnt-row)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count }" ([]) ([] alice-done-cnt-row)
                   bob-empty-store $ -> (unionid.mock/empty-mock-store)
                     unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name != \"done\"\nsort sort_order" ([]) ([])
-                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count id }" ([]) ([])
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count }" ([]) ([])
                     unionid.mock/with-mock-rows "|from tasks\nfilter id == $id && owner_username == $owner\ntake 1" ([]) ([])
                     unionid.mock/with-mock-rows "|delete tasks\nfilter id == $id && owner_username == $owner\nreturning" ([]) ([])
                   alice-backend $ unionid.client/mock-backend alice-store
@@ -3594,10 +3611,16 @@
                   d1 $ mk-done-row 101 "|Ship Alpha release" $ + now-ms 300
                   d2 $ mk-done-row 102 "|Write Beta docs" $ + now-ms 200
                   d3 $ mk-done-row 103 "|Fix alpha bug" $ + now-ms 100
+                  cnt-3-row $ {} $ |done_count (unionid.wire/unid-int 3)
+                  cnt-2-row $ {} $ |done_count (unionid.wire/unid-int 2)
                   alice-store $ -> (unionid.mock/empty-mock-store)
-                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\nsort -updated_at_ms" ([]) ([] d1 d2 d3)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count }" ([]) ([] cnt-3-row)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\nsort -updated_at_ms\ntake 1..=2" ([]) ([] d1 d2)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\nsort -updated_at_ms\ntake 3..=4" ([]) ([] d3)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\" && contains_text (lower text) $q\naggregate { done_count = count }" ([]) ([] cnt-2-row)
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\" && contains_text (lower text) $q\nsort -updated_at_ms\ntake 1..=2" ([]) ([] d1 d3)
                   bob-store $ -> (unionid.mock/empty-mock-store)
-                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\nsort -updated_at_ms" ([]) ([])
+                    unionid.mock/with-mock-rows "|from tasks\nfilter owner_username == $owner && group_name == \"done\"\naggregate { done_count = count }" ([]) ([])
                   alice-backend $ unionid.client/mock-backend alice-store
                   bob-backend $ unionid.client/mock-backend bob-store
                   mk-get $ fn (path tok)
@@ -3649,18 +3672,6 @@
                       assert= true $ .includes? s "|\"total\":0"
                   _ $ raise "|expected text body for bob done list"
               :tags $ #{} :io
-        'filter-tasks-by-query-loop $ %{} 'CodeEntry $ :code
-          quote $ defn filter-tasks-by-query-loop (tasks i n q-low acc)
-            fn-type $ Fn (List TaskRecord) Number Number String (List TaskRecord)
-              -> $ List TaskRecord
-            if (>= i n) acc $ match (.get tasks i)
-              (:none) acc
-              (:some t)
-                let
-                    matched? $ .includes?
-                      ascii-lower $ :text t
-                      , q-low
-                  recur tasks (+ i 1) n q-low $ if matched? (.append acc t) acc
         'handle-request $ %{} 'CodeEntry $ :code
           quote $ defn handle-request (req)
             fn-type $ Fn HttpRequest
@@ -3772,8 +3783,6 @@
                 let?
                     page-opt $ or-bad-request $ query-int qmap |page
                     limit-opt $ or-bad-request $ query-int qmap |limit
-                    all-done $ unid-res (:request-id ctx)
-                      db-list-done-tasks backend (:request-id ctx) (:subject principal)
                   let
                       raw-page $ match page-opt
                         (:none) 0
@@ -3791,20 +3800,21 @@
                         (:none) |
                         (:some s) (.trim s "| ")
                       q-low $ ascii-lower q-raw
-                      filtered $ if (.empty? q-low) all-done $ filter-tasks-by-query-loop all-done 0 (.len all-done) q-low ([])
-                      total $ .len filtered
-                      start-i $ * page limit
-                      end-raw $ + start-i limit
-                      end-i $ if (> end-raw total) total end-raw
-                      page-items $ if (>= start-i total) ([])
-                        slice-tasks-loop filtered start-i end-i $ []
-                    Result :ok $ ok-json $ JsonValue :object
-                      {}
-                        |ok $ JsonValue :bool true
-                        |tasks $ JsonValue :array page-items
-                        |total $ JsonValue :number total
-                        |page $ JsonValue :number page
-                        |limit $ JsonValue :number limit
+                    let?
+                        total $ unid-res (:request-id ctx)
+                          db-count-done-tasks backend (:request-id ctx) (:subject principal) q-low
+                        page-tasks $ if
+                          >= (* page limit) total
+                          Result :ok $ []
+                          unid-res (:request-id ctx)
+                            db-list-done-tasks backend (:request-id ctx) (:subject principal) q-low page limit
+                      Result :ok $ ok-json $ JsonValue :object
+                        {}
+                          |ok $ JsonValue :bool true
+                          |tasks $ JsonValue :array $ .map page-tasks task->json
+                          |total $ JsonValue :number total
+                          |page $ JsonValue :number page
+                          |limit $ JsonValue :number limit
         'make-list-tasks-handler $ %{} 'CodeEntry $ :code
           quote $ defn make-list-tasks-handler (backend)
             fn-type $ Fn UnidBackend $ ->
@@ -3818,7 +3828,7 @@
                     db-list-tasks backend (:request-id ctx) (:subject principal)
                 let
                     done-count $ match
-                      db-count-done-tasks backend (:request-id ctx) (:subject principal)
+                      db-count-done-tasks backend (:request-id ctx) (:subject principal) |
                       (:ok n) n
                       (:err _) 0
                   Result :ok $ ok-json $ JsonValue :object
@@ -4010,14 +4020,6 @@
             CookieSpec :path |/ :max-age (Some 2592000) :http-only true :secure
               not $ :dev-mode cfg
               , :same-site $ SameSite :lax
-        'slice-tasks-loop $ %{} 'CodeEntry $ :code
-          quote $ defn slice-tasks-loop (tasks i end-i acc)
-            fn-type $ Fn (List TaskRecord) Number Number (List JsonValue)
-              -> $ List JsonValue
-            if (>= i end-i) acc $ match (.get tasks i)
-              (:none) acc
-              (:some t)
-                recur tasks (+ i 1) end-i $ .append acc $ task->json t
         'unid-res $ %{} 'CodeEntry $ :code
           quote $ defn unid-res (req-id res)
             fn-type $ Fn String (Result T UnidError)
