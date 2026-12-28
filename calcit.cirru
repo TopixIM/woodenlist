@@ -189,6 +189,10 @@
                     div ({}) (comp-offline :offline)
               (app.schema/ClientSnapshot snapshot)
                 let
+                    states $ bind-states-op states $ fn (cursor payload)
+                      fn-type $ Fn (List respo.schema/CoordKey) respo.schema/StateValue (-> app.schema/UiOp) (:features :state)
+                      app.schema/UiOp :states cursor payload
+                    scroll $ use-scroll (>> states :scroll) (scroll-options)
                     view $ :view snapshot
                     wire $ :wire snapshot
                   div
@@ -198,7 +202,9 @@
                       {} (:class-name css/flex)
                         :style $ {} (:overflow :auto) (:height |100%)
                       div
-                        {} $ :style $ {} (:margin "|0 auto") (:max-width 800) (:height |100%) (:overflow :auto)
+                        ->
+                          respo.schema/DomProps :style $ Some $ {} (:margin "|0 auto") (:max-width 800) (:height |100%) (:overflow :auto)
+                          .attach-behavior scroll
                         if (:logged-in? view)
                           match (:router view)
                             (:some router)
@@ -228,6 +234,7 @@
                           assert-type
                             comp-login $ >> states :login
                             , respo.schema/ChildNode
+                    comp-back-top scroll None
                     comp-messages (:messages view) ({})
                       fn (info d!)
                         d! $ app.schema/UiOp :session/remove-message info
@@ -307,6 +314,8 @@
           app.comp.done-tasks :refer $ comp-done-tasks
           app.config :refer $ dev?
           app.config :as config
+          respo.hooks :refer $ bind-states-op use-scroll scroll-options
+          respo-ui.comp :refer $ comp-back-top
     'app.comp.done-tasks $ %{} 'FileEntry
       :defs $ {}
         'DayjsHost $ %{} 'CodeEntry
@@ -317,11 +326,10 @@
         'comp-done-task $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-done-task (states task editing?)
             let
-                remove-plugin $ use-confirm-with (>> states :remove)
+                remove-plugin $ use-confirm (>> states :remove)
                   {}
                     :style $ {} (:cursor :pointer) (:margin-right 16)
                     :text "|Remove record forever?"
-                  fn (cursor payload) (app.schema/UiOp :states cursor payload)
               div
                 {} (:class-name css/row)
                   :style $ {} (:margin "|8px 0") (:align-items :center)
@@ -357,7 +365,7 @@
                         , &unit
                     comp-i :repeat 14 $ hsl 0 0 50
                   , None
-                .render remove-plugin
+                .ui remove-plugin
           :schema $ quote $ Fn respo.schema/States app.schema/Task Bool (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-done-tasks $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-done-tasks (states view)
@@ -493,8 +501,8 @@
           respo.comp.space :refer $ space-x space-y
           respo.util.list :refer $ map-val
           feather.core :refer $ comp-i comp-icon
-          respo-alerts.core :refer $ use-confirm-with
           |dayjs :default dayjs
+          respo-alerts.core :refer $ use-confirm
     'app.comp.home $ %{} 'FileEntry
       :defs $ {}
         'MenuPayload $ %{} 'CodeEntry
@@ -515,9 +523,8 @@
           :code $ quote $ defcomp comp-home (states tasks)
             let
                 task-positions $ app.schema/working-task-positions tasks
-                create-plugin $ use-prompt-with (>> states :create)
+                create-plugin $ use-prompt (>> states :create)
                   {} (:text "|New task:") (:initial |)
-                  fn (cursor payload) (app.schema/UiOp :states cursor payload)
               div
                 {} (:class-name css/flex)
                   :style $ {} (:padding 16) (:overflow :auto)
@@ -567,7 +574,7 @@
                         comp-task
                           >> states $ :id task
                           , task $ :index position
-                .render create-plugin
+                .ui create-plugin
           :schema $ quote $ Fn respo.schema/States (Map String app.schema/Task) (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-task $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-task (states task idx)
@@ -582,14 +589,12 @@
                     app.schema/read-task-card-state raw $ :text task
                   (:none)
                     app.schema/TaskCardState :show-menu? false :show-editor? false :task-draft $ :text task
-                remove-plugin $ use-confirm-with (>> states :remove)
+                remove-plugin $ use-confirm (>> states :remove)
                   {} $ :text "|Sure to remove?"
-                  fn (cursor payload) (app.schema/UiOp :states cursor payload)
-                update-plugin $ use-prompt-with (>> states :update)
+                update-plugin $ use-prompt (>> states :update)
                   {} (:text "|Edit task:")
                     :initial $ :text task
                     :button-text |Edit
-                  fn (cursor payload) (app.schema/UiOp :states cursor payload)
               div
                 {}
                   :class-name $ str-spaced css/row css-item
@@ -688,8 +693,8 @@
                         :close $ d! $ app.schema/UiOp :states cursor (app.schema/task-card-state->value new-state)
                         _ &unit
                     , &unit
-                .render remove-plugin
-                .render update-plugin
+                .ui remove-plugin
+                .ui update-plugin
           :schema $ quote $ Fn respo.schema/States app.schema/Task Number (-> respo.schema/Component) (:features :io :js-ffi :state)
         'css-item $ %{} 'CodeEntry
           :code $ quote $ defstyle css-item
@@ -743,8 +748,8 @@
           respo.comp.space :refer $ space-x
           respo.css :refer $ defstyle
           feather.core :refer $ comp-icon
-          respo-alerts.core :refer $ use-confirm-with use-prompt-with comp-modal-menu
           cumulo-util.core :refer $ delay!
+          respo-alerts.core :refer $ use-confirm use-prompt comp-modal-menu
     'app.comp.login $ %{} 'FileEntry
       :defs $ {}
         'comp-login $ %{} 'CodeEntry
@@ -851,10 +856,9 @@
         'comp-task $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-task (states task)
             let
-                update-plugin $ use-prompt-with (>> states :update)
+                update-plugin $ use-prompt (>> states :update)
                   {} (:text "|Update task:")
                     :initial $ :text task
-                  fn (cursor payload) (app.schema/UiOp :states cursor payload)
               div
                 {} (:class-name css/row)
                   :style $ {} (:margin "|8px 0") (:align-items :center) (:max-width 480) (:width |100%)
@@ -905,7 +909,7 @@
                       :from :pending-tasks
                       :to :done-tasks
                   comp-i :check 14 $ hsl 0 0 50
-                .render update-plugin
+                .ui update-plugin
           :schema $ quote $ Fn respo.schema/States app.schema/Task (-> respo.schema/Component) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.pending $ :require
@@ -917,8 +921,8 @@
           respo.comp.inspect :refer $ comp-inspect
           respo.comp.space :refer $ space-x
           respo.util.list :refer $ map-val
-          respo-alerts.core :refer $ use-prompt-with comp-modal-menu
           feather.core :refer $ comp-i
+          respo-alerts.core :refer $ use-prompt comp-modal-menu
     'app.comp.profile $ %{} 'FileEntry
       :defs $ {}
         'comp-profile $ %{} 'CodeEntry

@@ -27,6 +27,8 @@
   },
   "devDependencies": {
     "bottom-tip": "^0.1.5",
+    "cirru-color": "^0.2.4",
+    "copy-text-to-clipboard": "^3.2.2",
     "feather-icons": "^4.29.2",
     "vite": "^8.2.4"
   }
