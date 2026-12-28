@@ -671,35 +671,48 @@
       }
     }
   </style>
-  <!-- Google Analytics (GA4) + Frontend Exception Tracking -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=G-B8FBEGXH0K"></script>
+  <!-- Self-Hosted Frontend Error Reporter -> VictoriaLogs (app=<host>-web, layer=frontend) -->
   <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    gtag('js', new Date());
-    gtag('config', 'G-B8FBEGXH0K');
     (function () {
       var reported = 0;
-      function sendErr(kind, message, source) {
+      function sendErr(kind, message, source, stack) {
         if (reported >= 20) return;
         reported += 1;
-        var desc = (kind + ': ' + String(message || 'unknown') + (source ? ' @ ' + source : '')).slice(0, 150);
-        gtag('event', 'exception', {
-          description: desc,
-          fatal: false,
-          app_host: location.hostname,
-          error_kind: kind
+        var payload = JSON.stringify({
+          kind: String(kind || 'js_error').slice(0, 40),
+          message: String(message || 'unknown').slice(0, 500),
+          source: String(source || '').slice(0, 200),
+          stack: String(stack || '').slice(0, 1500),
+          url: String(location.href || '').slice(0, 300),
+          ua: String(navigator.userAgent || '').slice(0, 200)
         });
+        try {
+          if (navigator.sendBeacon) {
+            var blob = new Blob([payload], { type: 'application/json' });
+            if (navigator.sendBeacon('/api/client-error', blob)) return;
+          }
+        } catch (_) {}
+        try {
+          fetch('/api/client-error', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: payload,
+            keepalive: true
+          }).catch(function () {});
+        } catch (_) {}
       }
       window.addEventListener('error', function (ev) {
-        var msg = (ev && ev.error && ev.error.message) || (ev && ev.message) || 'Script error';
+        var err = ev && ev.error;
+        var msg = (err && err.message) || (ev && ev.message) || 'Script error';
         var src = ev && ev.filename ? (ev.filename.split('/').pop() + ':' + (ev.lineno || 0)) : '';
-        sendErr('js_error', msg, src);
+        var stack = (err && err.stack) ? String(err.stack) : '';
+        sendErr('js_error', msg, src, stack);
       });
       window.addEventListener('unhandledrejection', function (ev) {
         var r = ev && ev.reason;
         var msg = (r && r.message) ? r.message : String(r || 'Unhandled rejection');
-        sendErr('promise_rejection', msg, '');
+        var stack = (r && r.stack) ? String(r.stack) : '';
+        sendErr('promise_rejection', msg, '', stack);
       });
     })();
   </script>
