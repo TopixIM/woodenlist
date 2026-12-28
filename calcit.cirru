@@ -189,9 +189,7 @@
                     div ({}) (comp-offline :offline)
               (app.schema/ClientSnapshot snapshot)
                 let
-                    states $ bind-states-op states $ fn (cursor payload)
-                      fn-type $ Fn (List respo.schema/CoordKey) respo.schema/StateValue (-> app.schema/UiOp) (:features :state)
-                      app.schema/UiOp :states cursor payload
+                    states $ bind-states-value-op states $ fn (cursor payload) (app.schema/UiOp :states cursor payload)
                     scroll $ use-scroll (>> states :scroll) (scroll-options)
                     view $ :view snapshot
                     wire $ :wire snapshot
@@ -314,8 +312,8 @@
           app.comp.done-tasks :refer $ comp-done-tasks
           app.config :refer $ dev?
           app.config :as config
-          respo.hooks :refer $ bind-states-op use-scroll scroll-options
           respo-ui.comp :refer $ comp-back-top
+          respo.hooks :refer $ bind-states-value-op use-scroll scroll-options
     'app.comp.done-tasks $ %{} 'FileEntry
       :defs $ {}
         'DayjsHost $ %{} 'CodeEntry
@@ -3018,9 +3016,11 @@
                       |q $ unid-text q-low
               let?
                   resp $ execute-backend backend q
-                decode-task-rows-loop (:rows resp) 0
-                  .len $ :rows resp
-                  []
+                match
+                  map-decode-rows (:rows resp) decode-task-row
+                  (:ok items) (Result :ok items)
+                  (:err msg)
+                    Result :err $ decode-err msg
         'db-list-tasks $ %{} 'CodeEntry $ :code
           quote $ defn db-list-tasks (backend req-id owner)
             fn-type $ Fn UnidBackend String String
@@ -3032,9 +3032,11 @@
                   , |owner $ unid-text owner
               let?
                   resp $ execute-backend backend q
-                decode-task-rows-loop (:rows resp) 0
-                  .len $ :rows resp
-                  []
+                match
+                  map-decode-rows (:rows resp) decode-task-row
+                  (:ok items) (Result :ok items)
+                  (:err msg)
+                    Result :err $ decode-err msg
         'db-update-task $ %{} 'CodeEntry $ :code
           quote $ defn db-update-task (backend req-id id owner text group-name sort-order updated-at-ms)
             fn-type $ Fn UnidBackend String Number String String String Number Number
@@ -3065,21 +3067,6 @@
           quote $ defn decode-err (msg)
             fn-type $ Fn String $ -> UnidError
             unid-error |E_DECODE msg
-        'decode-task-rows-loop $ %{} 'CodeEntry $ :code
-          quote $ defn decode-task-rows-loop (rows i n acc)
-            fn-type $ Fn
-              List $ Map String UnidValue
-              , Number Number (List TaskRecord)
-                -> $ Result (List TaskRecord) UnidError
-            if (>= i n) (Result :ok acc)
-              match (.get rows i)
-                (:none) (Result :ok acc)
-                (:some row)
-                  match (decode-task-row row)
-                    (:err msg)
-                      Result :err $ decode-err msg
-                    (:ok task)
-                      recur rows (+ i 1) n $ .append acc task
         'unid-error->api-error $ %{} 'CodeEntry $ :code
           quote $ defn unid-error->api-error (err req-id)
             fn-type $ Fn UnidError String $ -> ApiError
@@ -3106,7 +3093,7 @@
           unionid.client :refer $ UnidBackend execute-backend health-backend next-id-from-table wasi-backend
           unionid.protocol :refer $ HealthStatus UnidError query-request take-page-clause unid-error with-param with-params
           unionid.wasi :refer $ default-client-config with-bearer-token
-          unionid.wire :refer $ UnidValue row-opt-int unid-int unid-text
+          unionid.wire :refer $ UnidValue map-decode-rows row-opt-int unid-int unid-text
     'app.wasi.domain $ %{} 'FileEntry
       :defs $ {}
         'AuthUser $ %{} 'CodeEntry
@@ -4339,6 +4326,7 @@
             :editing-text String
             :error-msg $ Option String
             :notice-msg $ Option String
+            :states States
           :schema $ quote StructDef
         'AuthMode $ %{} 'CodeEntry
           :code $ quote $ defenum AuthMode (:login) (:register)
@@ -4355,6 +4343,7 @@
           :schema $ quote EnumDef
         'WebOp $ %{} 'CodeEntry
           :code $ quote $ defenum WebOp (:set-tab TabKind) (:set-auth-mode AuthMode) (:set-username String) (:set-password String) (:set-invite-code String) (:set-nickname String) (:submit-auth) (:logout) (:set-composer-text String) (:set-composer-group String) (:submit-new-task) (:start-edit-task TaskRecord) (:set-edit-text String) (:cancel-edit-task) (:save-edit-task) (:move-task Number String) (:delete-task Number) (:set-done-query String) (:search-done) (:clear-done-query) (:set-done-page Number) (:refresh-all) (:clear-banner)
+            :states (List CoordKey) StateValue
           :schema $ quote EnumDef
         'apply-draft-op $ %{} 'CodeEntry $ :code
           quote $ defn apply-draft-op (store op)
@@ -4386,12 +4375,16 @@
               (:set-done-query s) (.assoc store :done-query s)
               (:clear-banner)
                 -> store (.assoc :error-msg None) (.assoc :notice-msg None)
+              (:states cursor payload)
+                .assoc store :states $ update-states-tree (:states store) cursor payload
               _ store
         'initial-store $ %{} 'CodeEntry $ :code
-          quote $ def initial-store $ AppStore :bootstrapping? true :busy? false :user None :health None :active-tab (TabKind :working) :auth-mode (AuthMode :login) :username-draft | :password-draft | :invite-code-draft | :nickname-draft | :tasks ([]) :done-count 0 :done-tasks ([]) :done-total 0 :done-page 0 :done-limit 40 :done-query | :done-loaded? false :done-loading? false :composer-text | :composer-group |working :editing-task-id None :editing-text | :error-msg None :notice-msg None
+          quote $ def initial-store $ AppStore :bootstrapping? true :busy? false :user None :health None :active-tab (TabKind :working) :auth-mode (AuthMode :login) :username-draft | :password-draft | :invite-code-draft | :nickname-draft | :tasks ([]) :done-count 0 :done-tasks ([]) :done-total 0 :done-page 0 :done-limit 40 :done-query | :done-loaded? false :done-loading? false :composer-text | :composer-group |working :editing-task-id None :editing-text | :error-msg None :notice-msg None :states (empty-states)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.wasi.web-types $ :require
           app.wasi.domain :refer $ AuthUser HealthInfo TaskRecord
+          respo.cursor :refer $ empty-states update-states-tree
+          respo.schema :refer $ CoordKey StateValue States
     'app.wasi.web-ui $ %{} 'FileEntry
       :defs $ {}
         'QrLoginWindowHost $ %{} 'CodeEntry
@@ -4479,26 +4472,35 @@
                     build-task-cards-loop items store 0 (.len items) ([])
         'comp-app $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-app (store)
-            div
-              {} $ :class-name |app-root
-              comp-topbar store
+            let
+                states $ bind-states-value-op (:states store)
+                  fn (cursor payload) (WebOp :states cursor payload)
+                scroll $ use-window-scroll (>> states :scroll)
+                  -> (scroll-options) (.with-sticky-threshold 160)
               div
-                {} $ :class-name |app-shell
-                comp-banners store
-                if (:bootstrapping? store)
-                  div $ {} (:class-name |empty-state) (:inner-text "|正在恢复会话...")
-                  match (:user store)
-                    (:none) (comp-auth-panel store)
-                    (:some user)
-                      div
-                        {} $ :class-name |main-content
-                        match (:active-tab store)
-                          (:working) (comp-active-tab store |working "|暂无进行中的任务，在上方快速添加一条吧")
-                          (:pending) (comp-active-tab store |pending "|待办清单很清爽，随时把计划先记在这里")
-                          (:done) (comp-done-tab store)
-                          (:account) (comp-account-tab store user)
-                        comp-mobile-tabbar store
-          :schema $ quote $ Fn AppStore (-> Component) (:features :js-ffi)
+                {} $ :class-name |app-root
+                comp-topbar store
+                div
+                  {} $ :class-name |app-shell
+                  comp-banners store
+                  if (:bootstrapping? store)
+                    div $ {} (:class-name |empty-state) (:inner-text "|正在恢复会话...")
+                    match (:user store)
+                      (:none) (comp-auth-panel store)
+                      (:some user)
+                        div
+                          {} $ :class-name |main-content
+                          match (:active-tab store)
+                            (:working) (comp-active-tab store |working "|暂无进行中的任务，在上方快速添加一条吧")
+                            (:pending) (comp-active-tab store |pending "|待办清单很清爽，随时把计划先记在这里")
+                            (:done) (comp-done-tab store)
+                            (:account) (comp-account-tab store user)
+                          .ui scroll
+                          div
+                            {} $ :class-name |back-top-wrap
+                            comp-back-top scroll None
+                          comp-mobile-tabbar store
+          :schema $ quote $ Fn AppStore (-> Component) (:features :io :js-ffi :state)
         'comp-auth-panel $ %{} 'CodeEntry $ :code
           quote $ defn comp-auth-panel (store)
             fn-type $ Fn AppStore (-> Element) (:features :js-ffi)
@@ -5016,5 +5018,7 @@
         quote $ ns app.wasi.web-ui $ :require
           app.wasi.domain :refer $ AuthUser TaskRecord
           app.wasi.web-types :refer $ AppStore AuthMode TabKind WebOp
-          respo.core :refer $ <> button defcomp div input keyed-> keyed-element span
           respo.schema :refer $ ChildPair Component Element RespoEvent
+          respo.core :refer $ <> >> button defcomp div input keyed-> keyed-element span
+          respo.hooks :refer $ bind-states-value-op scroll-options use-window-scroll
+          respo-ui.comp :refer $ comp-back-top
