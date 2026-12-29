@@ -83,7 +83,9 @@
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'mount-target $ %{} 'CodeEntry
           :code $ quote $ defn mount-target ()
-            .unwrap $ respo.ffi.browser/query-selector |.app
+            match (respo.ffi.browser/query-selector |.app)
+              (:some el) el
+              (:none) (raise "|Missing mount target: .app")
           :schema $ quote $ Fn (-> respo.dom/DomElement) (:features :js-ffi)
         'on-server-data $ %{} 'CodeEntry
           :code $ quote $ defn on-server-data (data)
@@ -91,40 +93,46 @@
               (:list items)
                 if
                   = 1 $ .len items
-                  match
-                    .unwrap $ .get items 0
-                    (:tag kind)
-                      if (= kind |effect/pong) &unit $ raise |Expected-a-server-message-enum
-                    _ $ raise |Expected-a-server-message-enum
+                  match (.get items 0)
+                    (:some head)
+                      match head
+                        (:tag kind)
+                          if (= kind |effect/pong) &unit $ raise |Expected-a-server-message-enum
+                        _ $ raise |Expected-a-server-message-enum
+                    (:none) (raise |Expected-a-server-message-enum)
                   if
                     = 2 $ .len items
-                    match
-                      .unwrap $ .get items 0
-                      (:tag kind)
-                        if (= kind |patch)
-                          match
-                            .unwrap $ .get items 1
-                            (:list raw-changes)
-                              match (edn->twig-changes raw-changes)
-                                (:err detail) (js/console.error "|Invalid changes:" detail)
-                                (:ok changes)
-                                  do
-                                    when config/dev? $ js/console.log |Changes changes
-                                    let
-                                        previous $ match @*store
-                                          (app.schema/ConnectionState _) (recollect.edn-diff/TwigVal :nil)
-                                          (app.schema/ClientSnapshot snapshot) (:wire snapshot)
-                                      match (try-patch-twig-val previous changes)
-                                        (:err err)
-                                          js/console.error "|Patch failed:" $ twig-patch-error-message err
-                                        (:ok next-twig)
-                                          let
-                                              wire $ schema/twig-val->tag-map next-twig
-                                            reset! *store $ app.schema/ClientSnapshot :wire next-twig :view $ app.schema/decode-client-view wire
-                                            render-app!
-                            _ $ raise |Expected-a-server-message-enum
-                          raise |Expected-a-server-message-enum
-                      _ $ raise |Expected-a-server-message-enum
+                    match (.get items 0)
+                      (:some head)
+                        match head
+                          (:tag kind)
+                            if (= kind |patch)
+                              match (.get items 1)
+                                (:some payload)
+                                  match payload
+                                    (:list raw-changes)
+                                      match (edn->twig-changes raw-changes)
+                                        (:err detail) (js/console.error "|Invalid changes:" detail)
+                                        (:ok changes)
+                                          do
+                                            when config/dev? $ js/console.log |Changes changes
+                                            let
+                                                previous $ match @*store
+                                                  (app.schema/ConnectionState _) (recollect.edn-diff/TwigVal :nil)
+                                                  (app.schema/ClientSnapshot snapshot) (:wire snapshot)
+                                              match (try-patch-twig-val previous changes)
+                                                (:err err)
+                                                  js/console.error "|Patch failed:" $ twig-patch-error-message err
+                                                (:ok next-twig)
+                                                  let
+                                                      wire $ schema/twig-val->tag-map next-twig
+                                                    reset! *store $ app.schema/ClientSnapshot :wire next-twig :view $ app.schema/decode-client-view wire
+                                                    render-app!
+                                    _ $ raise |Expected-a-server-message-enum
+                                (:none) (raise |Expected-a-server-message-enum)
+                              raise |Expected-a-server-message-enum
+                          _ $ raise |Expected-a-server-message-enum
+                      (:none) (raise |Expected-a-server-message-enum)
                     raise |Expected-a-server-message-enum
               _ $ raise |Expected-a-server-message-enum
             , &unit
@@ -444,7 +452,7 @@
                         sort $ fn (a b) (&compare b a)
                         map $ fn (date)
                           let
-                              tasks $ .unwrap $ get tasks-by-time date
+                              tasks $ .unwrap-or (get tasks-by-time date) ([])
                             [] date $ div ({})
                               div
                                 {} (:class-name css/font-fancy)
@@ -831,10 +839,9 @@
         'comp-pending $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-pending (states tasks)
             let
-                task-keys $ ->
-                  map-list-kv tasks $ fn (key task) key
-                  .sort-by $ fn (key)
-                    negate $ :time $ .unwrap (get tasks key)
+                sorted-pairs $ -> tasks (.to-list)
+                  .sort-by $ fn (pair)
+                    let[] (_ task) pair $ negate $ :time task
               div
                 {} (:class-name css/flex)
                   :style $ {} (:padding 16) (:overflow :auto)
@@ -844,12 +851,10 @@
                   <> $ str "|Pending Tasks(" (.len tasks) "|)"
                 list->
                   {} $ :style $ {} (:width |100%)
-                  map task-keys $ fn (key)
-                    let
-                        task $ .unwrap $ get tasks key
-                      [] key $ comp-task
-                        >> states $ :id task
-                        , task
+                  map sorted-pairs $ fn (pair)
+                    let[] (key task) pair $ [] key $ comp-task
+                      >> states $ :id task
+                      , task
           :schema $ quote $ Fn respo.schema/States (Map String app.schema/Task) (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-task $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-task (states task)
@@ -1374,9 +1379,7 @@
         'decode-client-view $ %{} 'CodeEntry
           :code $ quote $ defn decode-client-view (fields)
             let
-                session $ decode-map-as
-                  .unwrap $ get fields :session
-                  Map Tag app.schema/DataValue
+                session $ decode-map-as (require-field fields :session) (Map Tag app.schema/DataValue)
                 user-fields $ match (get fields :user)
                   (:some value)
                     match
@@ -1389,13 +1392,9 @@
                     decode-map-as value $ Map String app.schema/DataValue
                   (:none) ({})
               ClientView :logged-in?
-                decode-map-as
-                  .unwrap $ get fields :logged-in?
-                  , 'Bool
+                decode-map-as (require-field fields :logged-in?) 'Bool
                 , :reel-length
-                  decode-map-as
-                    .unwrap $ get fields :reel-length
-                    , 'Number
+                  decode-map-as (require-field fields :reel-length) 'Number
                   , :messages messages :router (decode-optional-field fields :router decode-view-router) :numbers (decode-optional-field fields :numbers decode-view-numbers) :user-name
                     decode-optional-field user-fields :name $ fn (value) (decode-map-as value 'String)
                     , :color $ decode-optional-field fields :color $ fn (value) (decode-map-as value 'String)
@@ -1432,9 +1431,12 @@
                   if
                     not= 2 $ .len values
                     raise |Expected-two-credential-strings
-                  Credentials :username
-                    .unwrap $ nth values 0
-                    , :password $ .unwrap $ nth values 1
+                  match (.get values 0)
+                    (:some u)
+                      match (.get values 1)
+                        (:some p) (Credentials :username u :password p)
+                        (:none) (raise |Expected-two-credential-strings)
+                    (:none) (raise |Expected-two-credential-strings)
               (:err _)
                 match (try-struct->map raw)
                   (:some m) (decode-map-as m 'app.schema/Credentials)
@@ -1477,14 +1479,10 @@
             let
                 fields $ normalize-tag-map raw
               DoneTasksView :cursor
-                decode-map-as
-                  .unwrap $ get fields :cursor
-                  , 'String
+                decode-map-as (require-field fields :cursor) 'String
                 , :months
-                  decode-map-as
-                    .unwrap $ get fields :months
-                    List String
-                  , :tasks $ decode-tasks $ .unwrap (get fields :tasks)
+                  decode-map-as (require-field fields :months) (List String)
+                  , :tasks $ decode-tasks $ require-field fields :tasks
           :schema $ quote $ Fn Input (-> DoneTasksView) (:generics Input)
         'decode-edit-task $ %{} 'CodeEntry
           :code $ quote $ defn decode-edit-task (raw)
@@ -1495,18 +1493,12 @@
                   (:none)
                     decode-map-as raw $ Map Tag app.schema/DataValue
               EditTask :id
-                decode-map-as
-                  .unwrap $ get fields :id
-                  , 'String
+                decode-map-as (require-field fields :id) 'String
                 , :group
-                  decode-task-group $ .unwrap $ get fields :group
+                  decode-task-group $ require-field fields :group
                   , :text
-                    decode-map-as
-                      .unwrap $ get fields :text
-                      , 'String
-                    , :time $ decode-map-as
-                      .unwrap $ get fields :time
-                      , 'Number
+                    decode-map-as (require-field fields :text) 'String
+                    , :time $ decode-map-as (require-field fields :time) 'Number
           :schema $ quote $ Fn Input (-> EditTask) (:generics Input) (:open :decode)
         'decode-move-task $ %{} 'CodeEntry
           :code $ quote $ defn decode-move-task (raw)
@@ -1517,12 +1509,10 @@
                   (:none)
                     decode-map-as raw $ Map Tag app.schema/DataValue
               MoveTask :id
-                decode-map-as
-                  .unwrap $ get fields :id
-                  , 'String
+                decode-map-as (require-field fields :id) 'String
                 , :from
-                  decode-task-group $ .unwrap $ get fields :from
-                  , :to $ decode-task-group $ .unwrap (get fields :to)
+                  decode-task-group $ require-field fields :from
+                  , :to $ decode-task-group $ require-field fields :to
           :schema $ quote $ Fn Input (-> MoveTask) (:generics Input) (:open :decode)
         'decode-nullable-field $ %{} 'CodeEntry
           :code $ quote $ defn decode-nullable-field (fields field decoder)
@@ -1553,9 +1543,7 @@
             let
                 fields $ merge session $ normalize-tag-map raw
               Session :id
-                decode-map-as
-                  .unwrap $ get fields :id
-                  , 'Number
+                decode-map-as (require-field fields :id) 'Number
                 , :user-id
                   decode-optional-field fields :user-id $ fn (value) (decode-map-as value 'String)
                   , :nickname
@@ -1583,17 +1571,11 @@
             let
                 fields $ normalize-tag-map raw
               Task :id
-                decode-map-as
-                  .unwrap $ get fields :id
-                  , 'String
+                decode-map-as (require-field fields :id) 'String
                 , :text
-                  decode-map-as
-                    .unwrap $ get fields :text
-                    , 'String
+                  decode-map-as (require-field fields :text) 'String
                   , :time
-                    decode-map-as
-                      .unwrap $ get fields :time
-                      , 'Number
+                    decode-map-as (require-field fields :time) 'Number
                     , :mode
                       decode-optional-field fields :mode $ fn (v) (decode-map-as v 'Tag)
                       , :extra $ -> fields (dissoc :id) (dissoc :text) (dissoc :time) (dissoc :mode)
@@ -1640,17 +1622,11 @@
                     Map Tag DataValue
                   , fields
               User :id
-                decode-map-as
-                  .unwrap $ get fields :id
-                  , 'String
+                decode-map-as (require-field fields :id) 'String
                 , :name
-                  decode-map-as
-                    .unwrap $ get fields :name
-                    , 'String
+                  decode-map-as (require-field fields :name) 'String
                   , :password
-                    decode-map-as
-                      .unwrap $ get fields :password
-                      , 'String
+                    decode-map-as (require-field fields :password) 'String
                     , :nickname
                       decode-optional-field fields :nickname $ fn (value) (decode-map-as value 'String)
                       , :avatar
@@ -1671,28 +1647,18 @@
             let
                 fields $ normalize-tag-map raw
               ViewNumbers :working
-                decode-map-as
-                  .unwrap $ get fields :working
-                  , 'Number
+                decode-map-as (require-field fields :working) 'Number
                 , :pending
-                  decode-map-as
-                    .unwrap $ get fields :pending
-                    , 'Number
+                  decode-map-as (require-field fields :pending) 'Number
                   , :done
-                    decode-map-as
-                      .unwrap $ get fields :done
-                      , 'Number
-                    , :sessions $ decode-map-as
-                      .unwrap $ get fields :sessions
-                      , 'Number
+                    decode-map-as (require-field fields :done) 'Number
+                    , :sessions $ decode-map-as (require-field fields :sessions) 'Number
           :schema $ quote $ Fn Input (-> ViewNumbers) (:generics Input)
         'decode-view-router $ %{} 'CodeEntry
           :code $ quote $ defn decode-view-router (raw)
             let
                 fields $ decode-map-as raw $ Map Tag app.schema/DataValue
-                name $ decode-map-as
-                  .unwrap $ get fields :name
-                  , Tag
+                name $ decode-map-as (require-field fields :name) Tag
                 data $ .unwrap-or (get fields :data) ({})
                 payload $ match
                   try-decode-map-as data $ Option Unit
@@ -1806,90 +1772,93 @@
                 (:ok value)
                   match value
                     (:list items)
-                      if (empty? items) None $ let
-                          head $ .unwrap $ .get items 0
-                          len $ .len items
-                          op-name $ match head
-                            (:symbol s) (Some s)
-                            (:tag s) (Some s)
-                            _ None
-                        match op-name
-                          (:none) None
-                          (:some name)
-                            case name
-                              |session/connect $ Some $ ServerOp :session/connect
-                              |session/disconnect $ Some $ ServerOp :session/disconnect
-                              |session/remove-message $ if (= 2 len)
-                                match
-                                  .unwrap $ .get items 1
-                                  (:string id)
-                                    Some $ ServerOp :session/remove-message id
-                                  (:map m)
-                                    match
-                                      get m $ EdnValue :tag |id
-                                      (:some v)
-                                        match v
-                                          (:string id)
-                                            Some $ ServerOp :session/remove-message id
-                                          _ None
-                                      (:none) None
-                                  _ None
-                                , None
-                              |user/log-in $ if (= 2 len)
-                                Some $ ServerOp :user/log-in $ decode-credentials
-                                  edn->data-value $ .unwrap $ .get items 1
-                                , None
-                              |user/sign-up $ if (= 2 len)
-                                Some $ ServerOp :user/sign-up $ decode-credentials
-                                  edn->data-value $ .unwrap $ .get items 1
-                                , None
-                              |user/log-out $ Some $ ServerOp :user/log-out
-                              |router/change $ if (= 2 len)
-                                Some $ ServerOp :router/change $ edn->tag-map
-                                  .unwrap $ .get items 1
-                                , None
-                              |task/create $ if (= 2 len)
-                                match
-                                  .unwrap $ .get items 1
-                                  (:string text)
-                                    Some $ ServerOp :task/create text
-                                  _ None
-                                , None
-                              |task/move-task $ if (= 2 len)
-                                Some $ ServerOp :task/move-task $ decode-move-task
-                                  edn->tag-map $ .unwrap $ .get items 1
-                                , None
-                              |task/update-text $ if (= 2 len)
-                                Some $ ServerOp :task/update-text $ decode-edit-task
-                                  edn->tag-map $ .unwrap $ .get items 1
-                                , None
-                              |task/remove-working $ if (= 2 len)
-                                match
-                                  .unwrap $ .get items 1
-                                  (:string id)
-                                    Some $ ServerOp :task/remove-working id
-                                  _ None
-                                , None
-                              |task/remove-done $ if (= 2 len)
-                                match
-                                  .unwrap $ .get items 1
-                                  (:string id)
-                                    Some $ ServerOp :task/remove-done id
-                                  _ None
-                                , None
-                              |task/clear-done $ Some $ ServerOp :task/clear-done
-                              |task/touch-working $ if (= 2 len)
-                                match
-                                  .unwrap $ .get items 1
-                                  (:string id)
-                                    Some $ ServerOp :task/touch-working id
-                                  _ None
-                                , None
-                              |reel/reset $ Some $ ServerOp :reel/reset
-                              |reel/merge $ Some $ ServerOp :reel/merge
-                              |effect/persist $ Some $ ServerEffect :persist
-                              |effect/ping $ Some $ ServerEffect :ping
-                              name None
+                      match (.get items 0)
+                        (:none) None
+                        (:some head)
+                          let
+                              len $ .len items
+                              arg1 $ if (= 2 len) (.get items 1) None
+                              op-name $ match head
+                                (:symbol s) (Some s)
+                                (:tag s) (Some s)
+                                _ None
+                            match op-name
+                              (:none) None
+                              (:some name)
+                                case name
+                                  |session/connect $ Some $ ServerOp :session/connect
+                                  |session/disconnect $ Some $ ServerOp :session/disconnect
+                                  |session/remove-message $ match arg1
+                                    (:some payload)
+                                      match payload
+                                        (:string id)
+                                          Some $ ServerOp :session/remove-message id
+                                        (:map m)
+                                          match
+                                            get m $ EdnValue :tag |id
+                                            (:some v)
+                                              match v
+                                                (:string id)
+                                                  Some $ ServerOp :session/remove-message id
+                                                _ None
+                                            (:none) None
+                                        _ None
+                                    (:none) None
+                                  |user/log-in $ match arg1
+                                    (:some payload)
+                                      Some $ ServerOp :user/log-in $ decode-credentials (edn->data-value payload)
+                                    (:none) None
+                                  |user/sign-up $ match arg1
+                                    (:some payload)
+                                      Some $ ServerOp :user/sign-up $ decode-credentials (edn->data-value payload)
+                                    (:none) None
+                                  |user/log-out $ Some $ ServerOp :user/log-out
+                                  |router/change $ match arg1
+                                    (:some payload)
+                                      Some $ ServerOp :router/change $ edn->tag-map payload
+                                    (:none) None
+                                  |task/create $ match arg1
+                                    (:some payload)
+                                      match payload
+                                        (:string text)
+                                          Some $ ServerOp :task/create text
+                                        _ None
+                                    (:none) None
+                                  |task/move-task $ match arg1
+                                    (:some payload)
+                                      Some $ ServerOp :task/move-task $ decode-move-task (edn->tag-map payload)
+                                    (:none) None
+                                  |task/update-text $ match arg1
+                                    (:some payload)
+                                      Some $ ServerOp :task/update-text $ decode-edit-task (edn->tag-map payload)
+                                    (:none) None
+                                  |task/remove-working $ match arg1
+                                    (:some payload)
+                                      match payload
+                                        (:string id)
+                                          Some $ ServerOp :task/remove-working id
+                                        _ None
+                                    (:none) None
+                                  |task/remove-done $ match arg1
+                                    (:some payload)
+                                      match payload
+                                        (:string id)
+                                          Some $ ServerOp :task/remove-done id
+                                        _ None
+                                    (:none) None
+                                  |task/clear-done $ Some $ ServerOp :task/clear-done
+                                  |task/touch-working $ match arg1
+                                    (:some payload)
+                                      match payload
+                                        (:string id)
+                                          Some $ ServerOp :task/touch-working id
+                                        _ None
+                                    (:none) None
+                                  |reel/reset $ Some $ ServerOp :reel/reset
+                                  |reel/merge $ Some $ ServerOp :reel/merge
+                                  |effect/persist $ Some $ ServerEffect :persist
+                                  |effect/ping $ Some $ ServerEffect :ping
+                                  name None
                     _ None
           :schema $ quote $ Fn String
             -> $ Option ServerInput
@@ -1938,6 +1907,13 @@
                   , m
                 , 'app.schema/TaskCardState
           :schema $ quote $ Fn Input String (-> TaskCardState) (:generics Input)
+        'require-field $ %{} 'CodeEntry
+          :code $ quote $ defn require-field (fields key)
+            match (get fields key)
+              (:some v) v
+              (:none)
+                raise $ str "|Missing required field: " key
+          :schema $ quote $ Fn (Map Tag DataValue) Tag (-> DataValue)
         'session $ %{} 'CodeEntry
           :code $ quote $ def session
             {} (:user-id None) (:id None) (:nickname None)
@@ -2175,9 +2151,9 @@
             let
                 now $ extract-time $ get-time!
               join-path $ [] calcit-dirname |backups
-                str $ .unwrap $ get now :month
+                str $ .unwrap-or (get now :month) 0
                 str
-                  .unwrap $ get now :day
+                  .unwrap-or (get now :day) 0
                   , |-snapshot.cirru
           :schema $ quote $ Fn (-> String)
         'main! $ %{} 'CodeEntry
@@ -2318,7 +2294,11 @@
                     (:none) base-data
                     (:some uid)
                       let
-                          user $ .unwrap $ get (:users db) uid
+                          user $ match
+                            get (:users db) uid
+                            (:some u) u
+                            (:none)
+                              raise $ str "|Missing user: " uid
                           router $ :router session
                           route $ schema/decode-optional-field router :name $ fn (value) (decode-map-as value 'Tag)
                           route-data $ match route
@@ -2559,7 +2539,11 @@
           :schema $ quote $ Fn schema/Database Number String Number (-> schema/Database)
         'get-session $ %{} 'CodeEntry
           :code $ quote $ defn get-session (db sid)
-            .unwrap $ get (:sessions db) sid
+            match
+              get (:sessions db) sid
+              (:some s) s
+              (:none)
+                raise $ str "|Missing session: " sid
           :schema $ quote $ Fn schema/Database Number (-> schema/Session)
         'put-session $ %{} 'CodeEntry
           :code $ quote $ defn put-session (db sid session)
@@ -2606,7 +2590,13 @@
             :tags $ #{} :unit
         'get-user $ %{} 'CodeEntry
           :code $ quote $ defn get-user (db sid)
-            .unwrap $ get (:users db) (session-user-id db sid)
+            let
+                uid $ session-user-id db sid
+              match
+                get (:users db) uid
+                (:some u) u
+                (:none)
+                  raise $ str "|Missing user: " uid
           :schema $ quote $ Fn schema/Database Number (-> schema/User)
         'group-tasks $ %{} 'CodeEntry
           :code $ quote $ defn group-tasks (user group)
@@ -2655,7 +2645,11 @@
           :schema $ quote $ Fn schema/Database String Number String Number (-> schema/Database)
         'session-user-id $ %{} 'CodeEntry
           :code $ quote $ defn session-user-id (db sid)
-            .unwrap $ :user-id $ app.updater.session/get-session db sid
+            match
+              :user-id $ app.updater.session/get-session db sid
+              (:some uid) uid
+              (:none)
+                raise $ str "|Session has no user-id: " sid
           :schema $ quote $ Fn schema/Database Number (-> String)
         'touch-working $ %{} 'CodeEntry
           :code $ quote $ defn touch-working (db id sid op-id op-time)
@@ -4050,7 +4044,9 @@
         'mount-target $ %{} 'CodeEntry $ :code
           quote $ defn mount-target ()
             fn-type $ Fn (-> DomElement) (:features :js-ffi)
-            .unwrap $ query-selector |#app
+            match (query-selector |#app)
+              (:some el) el
+              (:none) (raise "|Missing mount target: #app")
         'on-authenticated! $ %{} 'CodeEntry $ :code
           quote $ defn on-authenticated! (user notice)
             fn-type $ Fn AuthUser (Option String) (-> Unit) (:features :io :js-ffi :state)
@@ -4378,8 +4374,10 @@
               (:states cursor payload)
                 .assoc store :states $ update-states-tree (:states store) cursor payload
               _ store
-        'initial-store $ %{} 'CodeEntry $ :code
-          quote $ def initial-store $ AppStore :bootstrapping? true :busy? false :user None :health None :active-tab (TabKind :working) :auth-mode (AuthMode :login) :username-draft | :password-draft | :invite-code-draft | :nickname-draft | :tasks ([]) :done-count 0 :done-tasks ([]) :done-total 0 :done-page 0 :done-limit 40 :done-query | :done-loaded? false :done-loading? false :composer-text | :composer-group |working :editing-task-id None :editing-text | :error-msg None :notice-msg None :states (empty-states)
+        'initial-store $ %{} 'CodeEntry
+          :code $ quote $ def initial-store
+            AppStore :bootstrapping? true :busy? false :user None :health None :active-tab (TabKind :working) :auth-mode (AuthMode :login) :username-draft | :password-draft | :invite-code-draft | :nickname-draft | :tasks ([]) :done-count 0 :done-tasks ([]) :done-total 0 :done-page 0 :done-limit 40 :done-query | :done-loaded? false :done-loading? false :composer-text | :composer-group |working :editing-task-id None :editing-text | :error-msg None :notice-msg None :states $ empty-states
+          :schema $ quote AppStore
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.wasi.web-types $ :require
           app.wasi.domain :refer $ AuthUser HealthInfo TaskRecord
