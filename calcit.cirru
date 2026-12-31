@@ -280,7 +280,7 @@
                 <>
                   if (= state :offline) "|Socket broken, click to retry" |Loading...
                   {} (:font-family ui/font-fancy) (:font-size 24)
-          :schema $ quote $ Fn Tag (-> respo.schema/Component)
+          :schema $ quote $ Fn Tag (-> respo.schema/Component) (:features :io :state)
         'comp-status-color $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-status-color (color)
             div $ {} (:class-name css-status-color)
@@ -288,7 +288,7 @@
                 (:some value)
                   {} $ :background-color value
                 (:none) ({})
-          :schema $ quote $ Fn (Option String) (-> respo.schema/Component)
+          :schema $ quote $ Fn (Option String) (-> respo.schema/Component) (:features :io :state)
         'css-status-color $ %{} 'CodeEntry
           :code $ quote $ defstyle css-status-color
             {} $ |$0 $ {} (:height 16) (:width 16) (:position :absolute) (:border-radius |8px) (:top 8) (:right 8) (:transition-duration |300ms)
@@ -806,7 +806,7 @@
                     space-x 8
                     span $ {} (:inner-text "|Log in") (:class-name css/link)
                       :on-click $ on-submit (:username state) (:password state) false
-          :schema $ quote $ Fn respo.schema/States (-> respo.schema/Component) (:features :state)
+          :schema $ quote $ Fn respo.schema/States (-> respo.schema/Component) (:features :io :state)
         'on-submit $ %{} 'CodeEntry
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
@@ -976,7 +976,7 @@
                       js-ffi.browser/storage-remove! $ :storage-key config/site
                       , &unit
                   <> "|Log out"
-          :schema $ quote $ Fn (Option String) (Map Number String) (-> respo.schema/Component) (:features :io :js-ffi)
+          :schema $ quote $ Fn (Option String) (Map Number String) (-> respo.schema/Component) (:features :io :js-ffi :state)
         'css-member-label $ %{} 'CodeEntry
           :code $ quote $ defstyle css-member-label
             {} $ |$0 $ {} (:padding "|0 8px")
@@ -1102,7 +1102,7 @@
                           str $ :sessions counts
                         (:none) |
                       , style-count
-          :schema $ quote $ Fn (Option app.schema/ViewRouter) Bool (Option app.schema/ViewNumbers) (-> respo.schema/Component)
+          :schema $ quote $ Fn (Option app.schema/ViewRouter) Bool (Option app.schema/ViewNumbers) (-> respo.schema/Component) (:features :io :state)
         'css-entry $ %{} 'CodeEntry
           :code $ quote $ defstyle css-entry
             {} $ |$0 $ {} (:cursor :pointer)
